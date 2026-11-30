@@ -34,7 +34,7 @@ platform = atmelavr
 framework = arduino
 board = controllino_maxi
 lib_deps =
-    labodj/lsh-core @ ^4.0.2
+    labodj/lsh-core @ ^4.0.3
     controllino-plc/CONTROLLINO
 build_unflags = -std=gnu++11 -std=c++11
 build_flags =

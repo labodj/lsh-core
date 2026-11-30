@@ -517,3 +517,36 @@ def test_action_schema_matches_click_kinds(tmp_path: Path) -> None:
         "pattern" in branch and re.fullmatch(branch["pattern"], "ALL_OFF")
         for branch in compact
     )
+
+
+def test_scaffold_checks_editor_schema_before_writing_toml(tmp_path: Path) -> None:
+    """A new TOML and an existing, edited schema are separate destinations."""
+    config = tmp_path / "new.toml"
+    schema = tmp_path / ".vscode/lsh_devices.schema.json"
+    schema.parent.mkdir()
+    original = b'{ "title": "Custom editor schema" }\n'
+    schema.write_bytes(original)
+    assert gen.main(["--init-config", str(config)]) == CONFIG_ERROR
+    assert not config.exists()
+    assert schema.read_bytes() == original
+    config.write_bytes(b"# keep the original config\n")
+    assert gen.main(["--init-config", str(config)]) == CONFIG_ERROR
+    assert config.read_bytes() == b"# keep the original config\n"
+    assert schema.read_bytes() == original
+    assert gen.main(["--init-config", str(config), "--force"]) == 0
+    assert "$schema" in json.loads(schema.read_text())
+
+
+def test_stack_export_rejects_case_colliding_public_names(tmp_path: Path) -> None:
+    """The coordinator indexes public device names without case distinctions."""
+    config = profile(
+        tmp_path, '[devices.one]\nname="Kitchen"\n[devices.two]\nname="kitchen"\n'
+    )
+    project = gen.parse_project(config)
+    with pytest.raises(
+        gen.ConfigError, match=r"devices.two.name duplicates devices.one.name"
+    ):
+        gen.build_stack_config(project, ["one", "two"])
+    assert gen.build_stack_config(project, ["one"])["coordinator"]["systemConfig"][
+        "devices"
+    ] == [{"name": "Kitchen"}]

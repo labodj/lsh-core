@@ -73,12 +73,13 @@ def build_stack_config(
     devices = [project.devices[device_key] for device_key in selected_devices]
     names: dict[str, str] = {}
     for device in devices:
-        if device.device_name in names:
+        canonical_name = device.device_name.lower()
+        if canonical_name in names:
             fail(
                 f"devices.{device.key}.name duplicates "
-                f"devices.{names[device.device_name]}.name: {device.device_name!r}."
+                f"devices.{names[canonical_name]}.name: {device.device_name!r}."
             )
-        names[device.device_name] = device.key
+        names[canonical_name] = device.key
     mqtt_protocol = _stack_mqtt_protocol(project, devices)
     subscriptions = _coordinator_subscriptions(devices)
     device_exports = [

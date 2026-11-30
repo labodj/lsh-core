@@ -73,8 +73,13 @@ def render_scaffold(options: ScaffoldOptions) -> str:
 def write_scaffold(path: Path, options: ScaffoldOptions) -> Path:
     """Write a starter config and its editor schema, returning the TOML path."""
     config_path = path.resolve()
-    if config_path.exists() and not options.force:
-        fail(f"{config_path} already exists; pass --force to overwrite it.")
+    outputs = [path]
+    if options.write_schema:
+        outputs.append(default_vscode_schema_path(config_path))
+    if not options.force:
+        for output in outputs:
+            if output.exists() or output.is_symlink():
+                fail(f"{output} already exists; pass --force to overwrite it.")
     content = render_scaffold(options)
     project = parse_project_table(config_path, tomllib.loads(content))
     if options.write_schema:
