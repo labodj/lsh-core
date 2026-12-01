@@ -10,7 +10,7 @@ from .topology import actuator_name_at
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from .models import DeviceConfig
+    from .models import DeviceConfig, StaticProfileData
 
 INLINE_PREFIX = "[[nodiscard]] inline auto"
 ALWAYS_INLINE_PREFIX = "[[nodiscard]] __attribute__((always_inline)) inline auto"
@@ -330,3 +330,19 @@ def render_generated_actuator_action_helpers(
             )
         )
     return lines
+
+
+def render_short_action_calls(
+    device: DeviceConfig, profile: StaticProfileData, clickable_index: int
+) -> tuple[list[str], bool]:
+    """Emit ordered steps and linked toggles, sharing time across multiple calls."""
+    links = profile.short_link_sets[clickable_index]
+    step_sets = profile.short_step_sets[clickable_index]
+    total_calls = len(links) + sum(len(indexes) for _operation, indexes in step_sets)
+    cached_time = total_calls > 1
+    calls = render_action_step_calls(device, step_sets, cached_time=cached_time)
+    calls.extend(
+        render_toggle_call(device, actuator_index, cached_time=cached_time)
+        for actuator_index in links
+    )
+    return calls, cached_time

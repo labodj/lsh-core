@@ -260,5 +260,5 @@ platformio pkg publish --owner labodj --type library --no-interactive
 After a Registry release, consumers can pin the Registry package:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^4.0.3
+lib_deps = labodj/lsh-core @ ^4.0.4
 ```

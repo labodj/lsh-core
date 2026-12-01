@@ -12,7 +12,7 @@ from .action_bodies import (
 from .action_calls import (
     render_action_step_calls,
     render_set_state_call,
-    render_toggle_call,
+    render_short_action_calls,
 )
 from .constants import (
     CLANG_FORMAT_COLUMN_LIMIT,
@@ -83,15 +83,7 @@ def render_short_local_action(
     indent: str = "        ",
 ) -> list[str]:
     """Render the scan-local short-click action without a dispatcher call."""
-    links = profile.short_link_sets[clickable_index]
-    step_sets = profile.short_step_sets[clickable_index]
-    total_calls = len(links) + sum(len(indexes) for _operation, indexes in step_sets)
-    cached_time = total_calls > 1
-    calls = render_action_step_calls(device, step_sets, cached_time=cached_time)
-    calls.extend(
-        render_toggle_call(device, actuator_index, cached_time=cached_time)
-        for actuator_index in links
-    )
+    calls, cached_time = render_short_action_calls(device, profile, clickable_index)
     return render_mark_any_state_changed(
         calls,
         indent=indent,
