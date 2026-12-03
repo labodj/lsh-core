@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions:
   contents: read
@@ -21,24 +21,24 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "lts/*"
           cache: "npm"
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
 
       - name: Install uv
-        run: python3 -m pip install --upgrade pip uv
+        run: python3 -m pip install uv==0.13.10
 
       - name: Cache uv
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-uv-3.14-${{ hashFiles('uv.lock') }}
@@ -102,18 +102,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.11"
 
       - name: Install uv
-        run: python3 -m pip install --upgrade pip uv
+        run: python3 -m pip install uv==0.13.10
 
       - name: Cache uv
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-uv-3.11-${{ hashFiles('uv.lock') }}
@@ -138,16 +138,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Cache PlatformIO packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.platformio/.cache
@@ -184,16 +184,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Cache PlatformIO packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.platformio/.cache
@@ -221,16 +221,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Cache PlatformIO packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.platformio/.cache
@@ -246,68 +246,14 @@ jobs:
       - name: Pack library and build a registry-style consumer
         run: |
           set -eu
-          package_path=$(mktemp --suffix=.tar.gz)
+          package_path="$RUNNER_TEMP/lsh-core.tar.gz"
           smoke_dir=$(mktemp -d)
-          trap 'rm -f "$package_path"; rm -rf "$smoke_dir"' EXIT
+          starter=$(mktemp -d)
+          trap 'rm -rf "$smoke_dir" "$starter"' EXIT
 
           platformio pkg pack --output "$package_path"
-          python3 - "$package_path" <<'PY'
-          import posixpath
-          import re
-          import sys
-          import tarfile
-          from urllib.parse import unquote, urlsplit
-
-          package_path = sys.argv[1]
-          inline_link = re.compile(r"!?\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
-          reference_link = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
-
-          def is_external(url: str) -> bool:
-              parsed = urlsplit(url)
-              return bool(parsed.scheme) or url.startswith("#")
-
-          def markdown_links(markdown: str):
-              yield from (match.group(1) for match in inline_link.finditer(markdown))
-              yield from (match.group(1) for match in reference_link.finditer(markdown))
-
-          with tarfile.open(package_path, "r:gz") as package:
-              members = {
-                  member.name.rstrip("/")
-                  for member in package.getmembers()
-                  if member.isfile()
-              }
-              markdown_members = sorted(name for name in members if name.endswith(".md"))
-
-              errors = []
-              for name in markdown_members:
-                  content = package.extractfile(name).read().decode("utf-8")
-                  for raw_url in markdown_links(content):
-                      url = raw_url.strip("<>")
-                      if is_external(url):
-                          continue
-                      parsed = urlsplit(url)
-                      if not parsed.path:
-                          continue
-                      if name == "README.md":
-                          errors.append(f"{name}: registry README uses relative link {raw_url}")
-                          continue
-
-                      target = unquote(parsed.path)
-                      resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
-                      if resolved == ".":
-                          resolved = ""
-                      resolved = resolved.rstrip("/")
-                      if resolved not in members and not any(member.startswith(resolved + "/") for member in members):
-                          errors.append(f"{name}: relative link {raw_url} resolves outside package ({resolved})")
-
-              if errors:
-                  raise SystemExit("\n".join(errors))
-          PY
-          tar -tzf "$package_path" | grep -F "tools/platformio_lsh_static_config.py"
-          tar -tzf "$package_path" | grep -F "docs/lsh_devices.schema.json"
-          tar -tzf "$package_path" | grep -F "examples/multi-device-project/platformio.ini"
-          tar -tzf "$package_path" | grep -F "examples/all-options-toml/lsh_devices.toml"
-          ! tar -tzf "$package_path" | grep -E '(^|/)(\.venv|\.pio|__pycache__|vendor|\.github)(/|$)'
+          python3 -m unittest discover -s .github/scripts
+          python3 .github/scripts/check_registry_package.py "$package_path"
 
           mkdir -p "$smoke_dir/src"
           cp examples/avr-board-matrix/src/main.cpp "$smoke_dir/src/main.cpp"
@@ -331,7 +277,6 @@ jobs:
 
           platformio run -d "$smoke_dir" -e uno_release
           test -f "$smoke_dir/include/lsh_user_config.hpp"
-          starter=$(mktemp -d)
           mkdir -p "$starter/src"
           cp examples/avr-board-matrix/src/main.cpp "$starter/src/"
           awk '/^```ini$/{copy=1;next} copy && /^```$/{exit} copy' docs/static-toml-config.md |
@@ -340,6 +285,14 @@ jobs:
           python3 "$starter/.pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py" \
             --init-config "$starter/lsh_devices.toml" --device-key kitchen
           platformio run -d "$starter" -e kitchen_release
+
+      - name: Save tested release package
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: platformio-package
+          path: ${{ runner.temp }}/lsh-core.tar.gz
+          if-no-files-found: error
 
   release:
     needs:
@@ -358,7 +311,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Verify library version matches tag
         run: |
@@ -370,7 +323,7 @@ jobs:
           fi
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           name: lsh-core ${{ github.ref_name }}
           generate_release_notes: true
@@ -382,14 +335,16 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Download tested release package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: platformio-package
+          path: ${{ runner.temp }}
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-          cache: "pip"
 
       - name: Install PlatformIO
         run: python3 -m pip install --upgrade pip "platformio==6.2.0"
@@ -404,26 +359,26 @@ jobs:
             exit 1
           fi
 
-          package_path=$(mktemp --suffix=.tar.gz)
-          trap 'rm -f "$package_path"' EXIT
-
-          platformio pkg pack --output "$package_path"
-          platformio pkg publish "$package_path" --owner labodj --type library --no-interactive
+          platformio pkg publish "$RUNNER_TEMP/lsh-core.tar.gz" --owner labodj --type library --no-interactive
 
   publish-release-docs:
     needs: release
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: write
       contents: read
 
     steps:
-      - name: Trigger release-aligned Doxygen deployment
+      - name: Deploy Doxygen from the released tag and wait for Pages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run:
-          gh workflow run doxygen-pages.yml --repo "$GH_REPO" --ref main -f
-          checkout_ref="refs/tags/${GITHUB_REF_NAME}"
+        run: |
+          run_id=$(gh api --method POST "repos/$GH_REPO/actions/workflows/doxygen-pages.yml/dispatches" \
+            -f ref=main -f "inputs[checkout_ref]=refs/tags/$GITHUB_REF_NAME" \
+            -F return_run_details=true --jq '.workflow_run_id')
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          echo "Doxygen: https://github.com/$GH_REPO/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run_id" --repo "$GH_REPO" --interval 10 --exit-status
