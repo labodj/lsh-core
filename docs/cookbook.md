@@ -9,10 +9,25 @@ For a complete file that combines several recipes, see
 
 ## Create a New Device File
 
-Use the scaffold for a valid starting point with local editor autocomplete:
+For a new project, first follow the
+[registry quick start](./static-toml-config.md#quick-start) through
+`platformio pkg install`. Run the following commands in the directory containing your
+project's `platformio.ini`. In a Bash or other POSIX shell, set:
 
 ```bash
-python3 tools/generate_lsh_static_config.py --init-config lsh_devices.toml \
+GENERATOR=.pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py
+```
+
+For another environment, replace `kitchen_release` with its PlatformIO name. In an
+lsh-core **source checkout**, use `GENERATOR=tools/generate_lsh_static_config.py` from
+the repository root instead. On other shells, use the actual generator path in place of
+`"$GENERATOR"` below.
+
+If the quick start or launcher already created `lsh_devices.toml`, keep it and skip
+initialization. To create a new file:
+
+```bash
+python3 "$GENERATOR" --init-config lsh_devices.toml \
   --preset controllino-maxi/fast-msgpack \
   --device-key kitchen \
   --device-name kitchen \
@@ -35,7 +50,7 @@ Keep this line at the top of the TOML file:
 After renaming actuators, groups or scenes, refresh the project-specific schema:
 
 ```bash
-python3 tools/generate_lsh_static_config.py lsh_devices.toml --write-vscode-schema
+python3 "$GENERATOR" lsh_devices.toml --write-vscode-schema
 ```
 
 ## One Relay, One Button, One Indicator
@@ -223,14 +238,17 @@ builds and passes static analysis, enable faster codecs or direct-port I/O delib
 
 ## Release Checklist
 
-Before flashing a controller profile:
+From the same project directory, check the controller profile before flashing. The
+optional `--format-config` command rewrites the TOML and removes comments except the
+editor schema directive. To keep handwritten formatting and notes, skip that line and
+use only `--check` in the final command.
 
 ```bash
-python3 tools/generate_lsh_static_config.py lsh_devices.toml --doctor
-python3 tools/generate_lsh_static_config.py lsh_devices.toml --format-config
-python3 tools/generate_lsh_static_config.py lsh_devices.toml --write-vscode-schema
-python3 tools/generate_lsh_static_config.py lsh_devices.toml
-python3 tools/generate_lsh_static_config.py lsh_devices.toml --check --check-format
+python3 "$GENERATOR" lsh_devices.toml --doctor
+python3 "$GENERATOR" lsh_devices.toml --format-config
+python3 "$GENERATOR" lsh_devices.toml --write-vscode-schema
+python3 "$GENERATOR" lsh_devices.toml
+python3 "$GENERATOR" lsh_devices.toml --check --check-format
 ```
 
 Commit `lsh_devices.toml`, `lsh_devices.lock.toml` when IDs are auto-assigned, and the

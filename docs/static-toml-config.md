@@ -26,7 +26,7 @@ read while still giving AVR firmware a compile-time topology.
 
 ## Quick Start
 
-Install the library from the PlatformIO Registry:
+Start in an empty project directory. Create `platformio.ini` with this environment:
 
 ```ini
 [env:kitchen_release]
@@ -45,10 +45,11 @@ custom_lsh_config = lsh_devices.toml
 custom_lsh_device = kitchen
 ```
 
-Copy the [Arduino entry point](../examples/avr-board-matrix/src/main.cpp) to
-`src/main.cpp`. Then create `lsh_devices.toml` in the consumer project with the guided
-scaffold. Run `platformio pkg install` once first if the package has not yet been
-downloaded into `.pio/libdeps`:
+Create a `src` directory and copy the
+[Arduino entry point](../examples/avr-board-matrix/src/main.cpp) to `src/main.cpp`. Then
+create `lsh_devices.toml` in the consumer project with the guided scaffold. Run
+`platformio pkg install` once first if the package has not yet been downloaded into
+`.pio/libdeps`:
 
 ```bash
 platformio pkg install
@@ -103,7 +104,8 @@ For a local checkout or submodule, keep the same TOML but point the hook at that
 checkout instead, for example
 `extra_scripts = pre:../lsh-core/tools/platformio_lsh_static_config.py`.
 
-Manual generation is useful in CI or non-PlatformIO builds:
+From the root of an lsh-core source checkout, these are independent generator commands.
+Replace `path/to/lsh_devices.toml` with your own file:
 
 ```bash
 python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml
@@ -230,13 +232,14 @@ Boards outside this matrix can still work when they provide the standard Arduino
 and enough flash/RAM, but treat them as unverified until they build and pass static
 analysis in your own CI.
 
-Controllino pin aliases expand as follows:
+Choose one pin per resource. To use an alternative below, replace the active line with
+one of the commented lines. Each comment on the right shows its expansion:
 
 ```toml
 pin = "R0"   # CONTROLLINO_R0
-pin = "A0"   # CONTROLLINO_A0
-pin = "D6"   # CONTROLLINO_D6
-pin = "IN0"  # CONTROLLINO_IN0
+# pin = "A0"   # CONTROLLINO_A0
+# pin = "D6"   # CONTROLLINO_D6
+# pin = "IN0"  # CONTROLLINO_IN0
 ```
 
 Use `pin = "raw:MY_PIN_EXPR"` when a symbol intentionally looks like an alias but must
@@ -503,44 +506,44 @@ super_long = { action = "all_off" }
 | `long`       | no        | Long-click behavior.                   |
 | `super_long` | no        | Super-long-click behavior.             |
 
-Target shorthands:
+Target shorthands (replace the active line to try an alternative):
 
 ```toml
 short = "relay_a"
-short = ["relay_a", "relay_b"]
-short = { target = "relay_a" }
-short = { targets = ["relay_a", "relay_b"] }
-short = { group = "room" }
-short = { scene = "evening" }
-short = false
+# short = ["relay_a", "relay_b"]
+# short = { target = "relay_a" }
+# short = { targets = ["relay_a", "relay_b"] }
+# short = { group = "room" }
+# short = { scene = "evening" }
+# short = false
 ```
 
-Long-click actions:
+Long-click actions (replace the active line to try an alternative):
 
 ```toml
 long = "relay_a"                                      # toggle target
-long = ["relay_a", "relay_b"]                         # toggle targets
-long = { action = "on", targets = ["relay_a"] }
-long = { action = "off", target = "relay_a", after = "900ms" }
-long = { action = "off", group = "room" }
-long = { scene = "evening", after = "900ms" }
-long = { network = true, fallback = "do_nothing" }
-long = { enabled = false }
+# long = ["relay_a", "relay_b"]                         # toggle targets
+# long = { action = "on", targets = ["relay_a"] }
+# long = { action = "off", target = "relay_a", after = "900ms" }
+# long = { action = "off", group = "room" }
+# long = { scene = "evening", after = "900ms" }
+# long = { network = true, fallback = "do_nothing" }
+# long = { enabled = false }
 ```
 
 Supported long actions: `toggle`, `on`, `off`. A long group toggle sets the whole group
 ON when fewer than half are ON and OFF otherwise (including a tie). A short group toggle
 inverts each target independently.
 
-Super-long actions:
+Super-long actions (replace the active line to try an alternative):
 
 ```toml
 super_long = { action = "all_off" }
-super_long = { action = "off", targets = ["relay_a", "relay_b"] }
-super_long = { action = "off", group = "room" }
-super_long = { scene = "shutdown" }
-super_long = { network = true, fallback = "do_nothing" }
-super_long = { enabled = false }
+# super_long = { action = "off", targets = ["relay_a", "relay_b"] }
+# super_long = { action = "off", group = "room" }
+# super_long = { scene = "shutdown" }
+# super_long = { network = true, fallback = "do_nothing" }
+# super_long = { enabled = false }
 ```
 
 Supported super-long actions:
@@ -570,14 +573,14 @@ pin = "D0"
 when = "ceiling"
 ```
 
-Accepted `when` forms:
+Accepted `when` forms (replace the active line to try an alternative):
 
 ```toml
 when = "relay_a"
-when = ["relay_a", "relay_b"]
-when = { any = ["relay_a", "relay_b"] }
-when = { all = ["relay_a", "relay_b"] }
-when = { majority = ["relay_a", "relay_b", "relay_c"] }
+# when = ["relay_a", "relay_b"]
+# when = { any = ["relay_a", "relay_b"] }
+# when = { all = ["relay_a", "relay_b"] }
+# when = { majority = ["relay_a", "relay_b", "relay_c"] }
 ```
 
 Use `when` instead of manually pairing target lists with a separate mode field.

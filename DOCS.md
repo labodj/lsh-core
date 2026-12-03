@@ -36,8 +36,11 @@ references together.
 
 For a first working controller, keep the path narrow:
 
-1. Build [examples/multi-device-project](./examples/multi-device-project).
-2. Reuse that project structure in your own PlatformIO project.
+1. For a new, independent PlatformIO project, follow the
+   [registry quick start](./docs/static-toml-config.md#quick-start).
+2. To study a multi-controller implementation, build
+   [examples/multi-device-project](./examples/multi-device-project) inside this
+   repository. Its library symlink and pre-build hook point back to this checkout.
 3. Edit `lsh_devices.toml`; do not edit generated headers by hand.
 4. Keep the preset, serial settings and codec close to the example.
 5. Add network-click behavior only after local buttons, relays and state publishing are
