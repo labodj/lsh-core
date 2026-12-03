@@ -47,12 +47,11 @@ adds the internal `LSH_BUILD_*` macro for the compiler.
 
 ## Adapting This Example
 
-For a first custom controller:
+Build this example in the checkout. Its PlatformIO dependency and generator hook both
+use paths relative to the repository root.
 
-1. Copy this directory into your own PlatformIO project.
-2. Rename the device keys in `lsh_devices.toml`.
-3. Update actuator, button and indicator names, IDs and pins.
-4. Keep the topology, codec and serial choices close to the example until the first
-   controller-to-bridge path works.
-5. Add network-click behavior only after local buttons, relays and state publishing are
-   healthy.
+For your own controller, follow
+[Create a Consumer Project](../../README.md#create-a-consumer-project) to generate an
+independent project. Adjust the device name, buttons, relays and pins in its
+`lsh_devices.toml`, then build it with the environment created for that project. The
+profiles above show how to add network-click behavior after the local buttons work.

@@ -19,21 +19,12 @@ Since `v3.0.0`, configuration is TOML-first. You describe devices, buttons, rela
 and click behavior in `lsh_devices.toml`; the generator emits the optimized C++ profile
 before compilation. Most device profiles do not need hand-written topology code.
 
-If you are new to LSH as a whole, start with the
-[`labo-smart-home` documentation map](https://github.com/labodj/labo-smart-home/blob/main/DOCS.md)
-before diving into firmware details.
-
-For a first end-to-end installation, do not start by copying controller and bridge flags
-by hand. Create a generated stack project instead:
-
-```bash
-lsh-stack new my-lsh-installation
-cd my-lsh-installation
-lsh-stack setup
-```
-
-That path creates the consumer PlatformIO projects, runs the controller generator and
-emits the bridge/coordinator/Node-RED artifacts from one TOML source.
+For a first installation, follow the
+[LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start) to download the
+launcher, create the starter and compile its firmware. You can build it on your computer
+before connecting either board. Edit `core/lsh_devices.toml` for buttons, relays and
+pins, and `lsh_stack.toml` for bridge profiles, MQTT settings and actions shared across
+devices.
 
 ## What lsh-core Owns
 
@@ -65,46 +56,37 @@ appear and disappear at runtime, plan for additional runtime orchestration outsi
 
 ## First Build
 
-The practical starting reference is the bundled multi-device example:
+To build the bundled example, open a terminal at the root of an
+[`lsh-core` checkout](https://github.com/labodj/lsh-core) and run:
 
 ```bash
 platformio run -d examples/multi-device-project -e J1_release
-platformio run -d examples/multi-device-project -e J2_release
 ```
 
-Use `J1_release` first when you want a lean controller/bridge path without network-click
-behavior. Use `J2_release` when you want network-click support enabled.
+A successful build writes
+`examples/multi-device-project/.pio/build/J1_release/firmware.hex`. For the variant with
+network-click support, change the environment to `J2_release`.
 
 For the stack-level bring-up sequence around this example, use the
 [`labo-smart-home` getting started guide](https://github.com/labodj/labo-smart-home/blob/main/GETTING_STARTED.md).
 
 ## Create a Consumer Project
 
-Follow the
-[consumer quick start](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md#quick-start)
-for a complete Controllino Maxi configuration, Arduino entry point and first build.
-
-For a complete layout, reuse the structure of
-[examples/multi-device-project](https://github.com/labodj/lsh-core/tree/main/examples/multi-device-project)
-instead of starting from an empty project.
-
-If you are building the full LSH stack, the easier path is to let the `labo-smart-home`
-stack composer generate the controller PlatformIO environments for you. Add the
-generated `platformio-core.ini` with PlatformIO `extra_configs`, then build the
-generated environment for the target controller:
-
-```ini
-[platformio]
-extra_configs = generated/platformio-core.ini
-```
+For a controller on its own, download the launcher from the
+[LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start). In the
+directory containing `lsh-stack.pyz`, run:
 
 ```bash
-platformio run -e core_kitchen
+python lsh-stack.pyz new-core my-lsh-core
+cd my-lsh-core
+platformio run -e core_panel
 ```
 
-In the one-project workflow, `lsh_devices.toml` stays in your installation project and
-`lsh-core` stays a normal PlatformIO dependency. The generated environments avoid
-hand-maintained per-device blocks.
+The new project uses the PlatformIO Registry. Edit its `lsh_devices.toml` to match your
+wiring and rebuild. The output is `.pio/build/core_panel/firmware.hex`. For an existing
+PlatformIO project, follow the
+[manual setup](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md#quick-start)
+to install the library and configure its pre-build hook.
 
 ## Configuration Model
 
@@ -129,7 +111,7 @@ auto_off = "30m"
 pin = "A0"
 short = "ceiling"
 long = { after = "900ms", action = "off", target = "ceiling" }
-super_long = { action = "all_off" }
+super_long = { after = "2s", action = "all_off" }
 
 [devices.kitchen.indicators.ceiling_led]
 pin = "D0"
@@ -232,12 +214,17 @@ describe newer work that has not been tagged yet.
 
 ## Building and Uploading
 
-From a consumer PlatformIO project, use the normal environment names from that project:
+From a standalone project created with `new-core`, run `platformio run -e core_panel` to
+build. When your wiring matches the profile and you have identified the target board,
+select its serial port for the upload:
 
 ```bash
-platformio run -e kitchen_release
-platformio run -e kitchen_debug --target upload
+platformio device list
+platformio run -e core_panel --target upload --upload-port YOUR_PORT
 ```
+
+Replace `YOUR_PORT` with that board's port from the list. In a full-stack installation,
+use the device-specific instructions in `generated/README.generated.md`.
 
 From a checkout of this repository, use the example paths shown in
 [First Build](#first-build).
@@ -257,7 +244,7 @@ platformio account login
 platformio pkg publish --owner labodj --type library --no-interactive
 ```
 
-After a Registry release, consumers can pin the Registry package:
+After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
 lib_deps = labodj/lsh-core @ ^4.0.4
