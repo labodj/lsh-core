@@ -14,6 +14,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+
 jobs:
   static-checks:
     runs-on: ubuntu-latest
@@ -96,45 +99,38 @@ jobs:
           uv run python tools/generate_lsh_static_config.py "$matrix_tmp/lsh_devices.toml" --check
           uv run python tools/generate_lsh_static_config.py "$matrix_tmp/lsh_devices.toml" --doctor
 
-  python-minimum-version:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        run: python3 -m pip install uv==0.13.10
-
-      - name: Cache uv
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-uv-3.11-${{ hashFiles('uv.lock') }}
-          restore-keys: ${{ runner.os }}-uv-3.11-
-
-      - name: Install Python tooling
-        run: uv sync --locked --only-group dev
-
       - name: Verify minimum Python runtime
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/core-py311
         run: |
-          uv run python -m compileall -q tools tests
-          uv run pytest
+          uv run --locked --python 3.11 python -m compileall -q tools tests
+          uv run --locked --python 3.11 pytest
 
-  build-public-example:
+  build-examples:
+    name: AVR / ${{ matrix.first }} + ${{ matrix.second }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
     strategy:
       fail-fast: false
       matrix:
-        env: ["J1_release", "J1_debug", "J2_release", "J2_debug"]
+        include:
+          - project: multi-device-project
+            first: J1_release
+            second: J1_debug
+          - project: multi-device-project
+            first: J2_release
+            second: J2_debug
+          - project: avr-board-matrix
+            first: mega2560_fast_release
+            second: uno_transport_only_release
+          - project: avr-board-matrix
+            first: uno_release
+            second: nano_release
+
+    env:
+      PROJECT: examples/${{ matrix.project }}
+      FIRST: ${{ matrix.first }}
+      SECOND: ${{ matrix.second }}
 
     steps:
       - name: Checkout repository
@@ -155,65 +151,19 @@ jobs:
             ~/.platformio/platforms
           key:
             ${{ runner.os }}-platformio-${{
-            hashFiles('examples/multi-device-project/platformio.ini', 'library.json') }}
+            hashFiles(format('examples/{0}/platformio.ini', matrix.project),
+            'library.json') }}
           restore-keys: ${{ runner.os }}-platformio-
 
       - name: Install PlatformIO
-        run: python3 -m pip install --upgrade pip "platformio==6.2.0"
+        run: python3 -m pip install "platformio==$PLATFORMIO_VERSION"
 
-      - name: Build public example
-        run: platformio run -d examples/multi-device-project -e "${{ matrix.env }}"
+      - name: Build both profiles
+        run: platformio run -d "$PROJECT" -e "$FIRST" -e "$SECOND"
 
-      - name: Static analyze public example
-        run: platformio check -d examples/multi-device-project -e "${{ matrix.env }}"
-
-  build-avr-board-matrix:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    strategy:
-      fail-fast: false
-      matrix:
-        env:
-          [
-            "mega2560_fast_release",
-            "uno_release",
-            "nano_release",
-            "uno_transport_only_release",
-          ]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-          cache: "pip"
-
-      - name: Cache PlatformIO packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.platformio/.cache
-            ~/.platformio/packages
-            ~/.platformio/platforms
-          key:
-            ${{ runner.os }}-platformio-avr-matrix-${{
-            hashFiles('examples/avr-board-matrix/platformio.ini', 'library.json') }}
-          restore-keys: ${{ runner.os }}-platformio-avr-matrix-
-
-      - name: Install PlatformIO
-        run: python3 -m pip install --upgrade pip "platformio==6.2.0"
-
-      - name: Build AVR board matrix
-        run: platformio run -d examples/avr-board-matrix -e "${{ matrix.env }}"
-
-      - name: Static analyze AVR board matrix
+      - name: Check both profiles for defects
         run:
-          platformio check -d examples/avr-board-matrix -e "${{ matrix.env }}"
-          --fail-on-defect low
+          platformio check -d "$PROJECT" -e "$FIRST" -e "$SECOND" --fail-on-defect low
 
   package-registry-smoke:
     runs-on: ubuntu-latest
@@ -241,50 +191,11 @@ jobs:
           restore-keys: ${{ runner.os }}-platformio-package-smoke-
 
       - name: Install PlatformIO
-        run: python3 -m pip install --upgrade pip "platformio==6.2.0"
+        run: python3 -m pip install "platformio==$PLATFORMIO_VERSION"
 
-      - name: Pack library and build a registry-style consumer
-        run: |
-          set -eu
-          package_path="$RUNNER_TEMP/lsh-core.tar.gz"
-          smoke_dir=$(mktemp -d)
-          starter=$(mktemp -d)
-          trap 'rm -rf "$smoke_dir" "$starter"' EXIT
-
-          platformio pkg pack --output "$package_path"
-          python3 -m unittest discover -s .github/scripts
-          python3 .github/scripts/check_registry_package.py "$package_path"
-
-          mkdir -p "$smoke_dir/src"
-          cp examples/avr-board-matrix/src/main.cpp "$smoke_dir/src/main.cpp"
-          cp examples/avr-board-matrix/lsh_devices.toml "$smoke_dir/lsh_devices.toml"
-          cp examples/avr-board-matrix/lsh_devices.lock.toml "$smoke_dir/lsh_devices.lock.toml"
-          cat >"$smoke_dir/platformio.ini" <<EOF
-          [env:uno_release]
-          platform = atmelavr
-          framework = arduino
-          board = uno
-          lib_deps = file://$package_path
-          extra_scripts = pre:.pio/libdeps/uno_release/lsh-core/tools/platformio_lsh_static_config.py
-          custom_lsh_config = lsh_devices.toml
-          custom_lsh_device = atmega328p_basic
-          build_unflags = -std=gnu++11 -std=c++11
-          build_flags =
-              -I include
-              -std=gnu++17
-              -D NDEBUG
-          EOF
-
-          platformio run -d "$smoke_dir" -e uno_release
-          test -f "$smoke_dir/include/lsh_user_config.hpp"
-          mkdir -p "$starter/src"
-          cp examples/avr-board-matrix/src/main.cpp "$starter/src/"
-          awk '/^```ini$/{copy=1;next} copy && /^```$/{exit} copy' docs/static-toml-config.md |
-            sed "s|labodj/lsh-core @ [^ ]*|file://$package_path|" > "$starter/platformio.ini"
-          platformio pkg install -d "$starter"
-          python3 "$starter/.pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py" \
-            --init-config "$starter/lsh_devices.toml" --device-key kitchen
-          platformio run -d "$starter" -e kitchen_release
+      - name: Pack library and build registry-style consumers
+        run:
+          bash .github/scripts/smoke_registry_package.sh "$RUNNER_TEMP/lsh-core.tar.gz"
 
       - name: Save tested release package
         if: startsWith(github.ref, 'refs/tags/v')
@@ -295,14 +206,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs:
-      [
-        static-checks,
-        python-minimum-version,
-        build-public-example,
-        build-avr-board-matrix,
-        package-registry-smoke,
-      ]
+    needs: [static-checks, build-examples, package-registry-smoke]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -347,7 +251,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install PlatformIO
-        run: python3 -m pip install --upgrade pip "platformio==6.2.0"
+        run: python3 -m pip install "platformio==$PLATFORMIO_VERSION"
 
       - name: Publish library to PlatformIO Registry
         env:
