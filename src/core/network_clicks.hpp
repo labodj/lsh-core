@@ -40,6 +40,7 @@
  */
 namespace NetworkClicks
 {
+/// Distinguish an in-flight duplicate from a failure that requires local fallback.
 enum class RequestResult : uint8_t
 {
     Accepted,          //!< The request frame has been accepted by the UART and the request-timeout window is now active.

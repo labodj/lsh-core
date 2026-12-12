@@ -37,6 +37,7 @@ void Configurator::finalizeSetup()
 #endif
 }
 
+/// Emit the generated definitions in this translation unit only.
 #define LSH_STATIC_CONFIG_IMPLEMENTATION_PASS 1
 #if defined(LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER)
 #include LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER

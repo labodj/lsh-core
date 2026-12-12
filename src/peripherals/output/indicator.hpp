@@ -145,6 +145,7 @@ public:
         this->actualState = stateToSet;
         this->writeState(stateToSet);
     }
+    /// Write a generated expression result only on an output transition.
     void applyComputedState(bool newState)
     {
         // Generated static profiles compute the indicator expression directly.

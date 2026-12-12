@@ -31,9 +31,7 @@
 
 #include "internal/lsh_config_types.hpp"
 
-// The generated router is deliberately included through a pass macro. Resource
-// pass only emits compile-time capacities and feature switches, keeping this
-// bridge light enough to be included by almost every translation unit.
+/// Include only compile-time capacities and feature switches in shared headers.
 #define LSH_STATIC_CONFIG_RESOURCE_PASS 1
 #if defined(LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER)
 #include LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER
@@ -42,6 +40,7 @@
 #endif
 #undef LSH_STATIC_CONFIG_RESOURCE_PASS
 
+/// Advertise generated topology support to the compatibility layer.
 #define CONFIG_HAS_STATIC_CONFIG 1
 
 #ifndef LSH_STATIC_CONFIG_CLICKABLES
@@ -129,6 +128,7 @@ static_assert(CONFIG_INDICATOR_ACTUATOR_LINKS_WORST_CASE <= UINT16_MAX,
 #if LSH_STATIC_CONFIG_DISABLE_NETWORK_CLICKS
 #define CONFIG_USE_NETWORK_CLICKS 0
 #else
+/// Compile transaction tracking only for profiles with network actions.
 #define CONFIG_USE_NETWORK_CLICKS 1
 #endif
 
@@ -173,6 +173,7 @@ static constexpr uint8_t CONFIG_PULSE_STORAGE_CAPACITY = (CONFIG_MAX_PULSE_ACTUA
 #if (LSH_STATIC_CONFIG_AUTO_OFF_ACTUATORS > 0) && defined(CONFIG_ACTUATOR_DEBOUNCE_TIME_MS) && (CONFIG_ACTUATOR_DEBOUNCE_TIME_MS == 0)
 #define CONFIG_USE_COMPACT_ACTUATOR_SWITCH_TIMES 1
 #else
+/// Use per-output timestamps when compact storage is unavailable or disabled.
 #define CONFIG_USE_COMPACT_ACTUATOR_SWITCH_TIMES 0
 #endif
 

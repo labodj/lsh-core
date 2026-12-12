@@ -28,17 +28,25 @@
 #include <etl/platform.h>
 #include "internal/etl_minmax_pop.hpp"
 
+/** @name Language feature gates
+ *  @{ */
+/// Use the ETL view of compiler support to keep generated and library code consistent.
 #define LSH_USING_CPP11 ETL_USING_CPP11
 #define LSH_USING_CPP14 ETL_USING_CPP14
 #define LSH_USING_CPP17 ETL_USING_CPP17
 #define LSH_USING_CPP20 ETL_USING_CPP20
 #define LSH_USING_CPP23 ETL_USING_CPP23
+/** @} */
 
+/** @name Portable constant evaluation
+ *  @{ */
+/// Select constexpr only on toolchains supporting the required language level.
 #define LSH_CONSTEXPR ETL_CONSTEXPR
 #define LSH_CONSTEXPR11 ETL_CONSTEXPR11
 #define LSH_CONSTEXPR14 ETL_CONSTEXPR14
 #define LSH_CONSTEXPR17 ETL_CONSTEXPR17
 #define LSH_CONSTEXPR20 ETL_CONSTEXPR20
+/** @} */
 
 // Optional constructors that can become constexpr on sufficiently modern
 // toolchains. The default keeps them enabled when the compiler exposes the
@@ -50,6 +58,7 @@
 #elif defined(__cpp_constexpr) && (__cpp_constexpr >= 201907L)
 #define LSH_OPTIONAL_CONSTEXPR_CTOR constexpr
 #else
+/// Keep constructors usable with pre-C++20 constexpr restrictions.
 #define LSH_OPTIONAL_CONSTEXPR_CTOR
 #endif
 

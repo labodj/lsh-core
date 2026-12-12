@@ -50,7 +50,15 @@ jobs:
             --check
 
       - name: Build Doxygen documentation
-        run: doxygen docs/Doxyfile
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/doxygen.log"
+          doxygen docs/Doxyfile 2>&1 | tee "$log"
+          warnings=$(grep -c 'warning:' "$log" || true)
+          echo "Doxygen $(doxygen --version) warnings: $warnings" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$warnings" -gt 0 ]]; then
+            echo "::warning::Doxygen emitted $warnings warnings. Review the build log."
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

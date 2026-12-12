@@ -32,11 +32,13 @@ static constexpr uint8_t LONG_ENABLED = 0x02U;        //!< A held press may emit
 static constexpr uint8_t SUPER_LONG_ENABLED = 0x04U;  //!< A held press may emit a super-long click.
 static constexpr uint8_t QUICK_SHORT = 0x08U;         //!< The short click fires on press because no timed action exists.
 
+/// Test whether any requested action is enabled in a packed click policy.
 [[nodiscard]] constexpr inline auto hasFlag(uint8_t flags, uint8_t flag) noexcept -> bool
 {
     return (flags & flag) != 0U;
 }
 
+/// Fire on press only when a longer hold cannot select another action.
 [[nodiscard]] constexpr inline auto makeFlags(bool shortEnabled, bool longEnabled, bool superLongEnabled) noexcept -> uint8_t
 {
     return static_cast<uint8_t>((shortEnabled ? SHORT_ENABLED : 0U) | (longEnabled ? LONG_ENABLED : 0U) |

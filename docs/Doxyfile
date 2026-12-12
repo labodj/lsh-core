@@ -33,6 +33,12 @@ WARN_IF_DOC_ERROR      = YES
 WARN_IF_INCOMPLETE_DOC = YES
 WARN_IF_UNDOCUMENTED   = YES
 
+# Strip only storage and linkage annotations when parsing AVR declarations.
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = "__attribute__(x)=" "PROGMEM=" "asm(x)="
+DISTRIBUTE_GROUP_DOC   = YES
+
 # --- Graphviz Configuration (for diagrams) ---
 HAVE_DOT               = YES
 CALL_GRAPH             = YES

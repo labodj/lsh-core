@@ -37,12 +37,14 @@
 #if !CONFIG_USE_COMPACT_ACTUATOR_SWITCH_TIMES && (LSH_EFFECTIVE_ACTUATOR_DEBOUNCE_TIME_MS != 0U || LSH_STATIC_CONFIG_AUTO_OFF_ACTUATORS > 0)
 #define LSH_CORE_ACTUATOR_NEEDS_LOCAL_SWITCH_TIME 1
 #else
+/// Omit the per-object time field when no local timestamp is needed.
 #define LSH_CORE_ACTUATOR_NEEDS_LOCAL_SWITCH_TIME 0
 #endif
 
 #if LSH_CORE_ACTUATOR_NEEDS_LOCAL_SWITCH_TIME || (CONFIG_USE_COMPACT_ACTUATOR_SWITCH_TIMES && LSH_STATIC_CONFIG_AUTO_OFF_ACTUATORS > 0)
 #define LSH_CORE_ACTUATOR_NEEDS_SWITCH_TIMESTAMP 1
 #else
+/// Skip clock reads on profiles with no time-dependent switching.
 #define LSH_CORE_ACTUATOR_NEEDS_SWITCH_TIMESTAMP 0
 #endif
 
@@ -282,6 +284,7 @@ public:
     [[nodiscard]] auto setStateForIndex(uint8_t actuatorIndex, bool state, uint32_t now_ms)
         -> bool;  // Sets state with generated dense index and caller-cached timestamp.
 
+    /// Use the generated index and sample time only when a transition needs it.
     template <uint8_t ActuatorIndex> [[nodiscard]] auto setStateStatic(bool state) -> bool
     {
         if (!this->wouldChangeState(state))
@@ -295,6 +298,7 @@ public:
 #endif
     }
 
+    /// Apply a generated write with the scan timestamp shared by the action group.
     template <uint8_t ActuatorIndex> [[nodiscard]] auto setStateStatic(bool state, uint32_t now_ms) -> bool
     {
         if (!this->wouldChangeState(state))
@@ -316,11 +320,13 @@ public:
     [[nodiscard]] auto toggleStateForIndex(uint8_t actuatorIndex) -> bool;
     [[nodiscard]] auto toggleStateForIndex(uint8_t actuatorIndex, uint32_t now_ms) -> bool;
 
+    /// Toggle through the same interlock and debounce path as a generated write.
     template <uint8_t ActuatorIndex> [[nodiscard]] auto toggleStateStatic() -> bool
     {
         return this->setStateStatic<ActuatorIndex>(!this->actualState);
     }
 
+    /// Toggle using a cached timestamp to keep grouped actions on one time base.
     template <uint8_t ActuatorIndex> [[nodiscard]] auto toggleStateStatic(uint32_t now_ms) -> bool
     {
         return this->setStateStatic<ActuatorIndex>(!this->actualState, now_ms);

@@ -26,6 +26,7 @@
 #include <WProgram.h>
 #endif  // (ARDUINO >= 100)
 
+/// Match the AVR linker symbol width for the beginning of the heap.
 using AvrHeapStart = unsigned int;
 
 /**
@@ -38,8 +39,11 @@ struct AvrFreeListEntry
 };
 
 extern "C" {
+/// First address available to avr-libc for dynamic allocation.
 extern AvrHeapStart avrHeapStart asm("__heap_start");
+/// Current end of the AVR heap, null before the first allocation.
 extern void *avrBreakValue asm("__brkval");
+/// Head of the free blocks counted in the memory diagnostic.
 extern AvrFreeListEntry *avrFreeListHead asm("__flp");
 }
 

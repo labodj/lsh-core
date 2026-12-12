@@ -208,12 +208,6 @@ auto getPackedStateByteCount() -> uint8_t
     return CONFIG_PACKED_ACTUATOR_STATE_BYTES;
 }
 
-/**
- * @brief Return one packed state byte in protocol wire order.
- *
- * @param byteIndex packed byte index.
- * @return uint8_t packed actuator-state byte, or zero when out of range.
- */
 auto getPackedStateByte(uint8_t byteIndex) -> uint8_t
 {
     if (byteIndex >= CONFIG_PACKED_ACTUATOR_STATE_BYTES)

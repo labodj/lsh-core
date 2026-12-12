@@ -26,6 +26,7 @@
 namespace constants::timings
 {
 #ifndef CONFIG_ACTUATOR_DEBOUNCE_TIME_MS
+/// Default minimum interval between switches when the profile provides no override.
 #define LSH_EFFECTIVE_ACTUATOR_DEBOUNCE_TIME_MS 100U
 #else
 #define LSH_EFFECTIVE_ACTUATOR_DEBOUNCE_TIME_MS CONFIG_ACTUATOR_DEBOUNCE_TIME_MS

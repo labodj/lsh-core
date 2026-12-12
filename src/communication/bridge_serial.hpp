@@ -30,6 +30,7 @@
  */
 namespace BridgeSerial
 {
+/// Track byte budget separately from dispatch so partial frames cannot monopolize the loop.
 struct ReceiveResult
 {
     Deserializer::DispatchResult dispatch{};  //!< Effects produced by one successfully dispatched payload.

@@ -29,11 +29,13 @@
 namespace constants
 {
 /**
- * @brief namespace for wrong config static EEPROM strings.
- *
+ * @brief Flash-resident fragments used by configuration diagnostics.
  */
 namespace wrongConfigStrings
 {
+/** @name Configuration diagnostics
+ *  @{ */
+/// Keep error fragments in AVR program memory to avoid permanent SRAM cost.
 constexpr const char SPACE[] PROGMEM = " ";                // NOLINT
 constexpr const char WRONG[] PROGMEM = "Wrong";            // NOLINT
 constexpr const char ACTUATORS[] PROGMEM = "actuators";    // NOLINT
@@ -42,6 +44,7 @@ constexpr const char INDICATORS[] PROGMEM = "indicators";  // NOLINT
 constexpr const char NUMBER[] PROGMEM = "number";          // NOLINT
 constexpr const char DUPLICATE[] PROGMEM = "Duplicate";    // NOLINT
 constexpr const char ID[] PROGMEM = "ID";                  // NOLINT
+/** @} */
 }  // namespace wrongConfigStrings
 
 }  // namespace constants

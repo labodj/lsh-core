@@ -103,12 +103,16 @@ namespace details
 extern bool serialIsActive;
 }  // namespace details
 
+/** @name Release logging
+ *  @{ */
+/// Discard debug arguments without evaluating them on memory-constrained builds.
 #define DP(...)
 #define DPL(...)
 #define DSB()
 #define DPJ(x)
 #define DP_CONTEXT()
 #define DFM()
+/** @} */
 // Non-Debug Serial Begin, turn on Serial when not in debug mode
 void NDSB();
 #endif  // LSH_DEBUG
