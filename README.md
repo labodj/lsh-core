@@ -227,7 +227,7 @@ Replace `YOUR_PORT` with that board's port from the list. In a full-stack instal
 use the device-specific instructions in `generated/README.generated.md`.
 
 From a checkout of this repository, use the example paths shown in
-[First Build](#first-build).
+[First Build](https://github.com/labodj/lsh-core#first-build).
 
 ## PlatformIO Registry Releases
 
@@ -247,5 +247,5 @@ platformio pkg publish --owner labodj --type library --no-interactive
 After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^4.0.4
+lib_deps = labodj/lsh-core @ ^4.0.5
 ```

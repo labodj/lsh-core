@@ -8,6 +8,7 @@ import tarfile
 from urllib.parse import unquote, urlsplit
 
 REQUIRED_FILES = {
+    "examples/cookbook/lsh_devices.lock.toml",
     "tools/platformio_lsh_static_config.py",
     "docs/lsh_devices.schema.json",
     "examples/multi-device-project/platformio.ini",

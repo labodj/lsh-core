@@ -19,12 +19,38 @@ env:
 
 jobs:
   static-checks:
+    outputs:
+      docs-only: ${{ steps.changes.outputs.docs-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Identify documentation changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          # A new branch, a missing object or a failed diff must keep full coverage.
+          docs=false
+          range=
+          if [[ $GITHUB_EVENT_NAME == pull_request && -n "$PR_HEAD" ]]; then
+            range="$BASE...$PR_HEAD"
+          elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/* ]]; then
+            range="$BASE..$GITHUB_SHA"
+          fi
+          if [[ -n "$BASE" && -n "$range" ]] &&
+             git diff --no-renames --quiet "$range" -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' &&
+             changed=$(git diff --no-renames --name-only "$range" -- .) && [[ -n "$changed" ]]; then
+            docs=true
+          fi
+          echo "docs-only=$docs" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -38,7 +64,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install uv
-        run: python3 -m pip install uv==0.13.13
+        run: python3 -m pip install uv==0.13.15
 
       - name: Cache uv
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -82,6 +108,8 @@ jobs:
             examples/multi-device-project/lsh_devices.toml \
             --doctor
 
+          uv run python tools/generate_lsh_static_config.py examples/cookbook/lsh_devices.toml --check
+
           cp examples/all-options-toml/lsh_devices.toml "$tmpdir/lsh_devices.toml"
           cp examples/all-options-toml/lsh_devices.lock.toml "$tmpdir/lsh_devices.lock.toml"
           uv run python tools/generate_lsh_static_config.py "$tmpdir/lsh_devices.toml"
@@ -107,6 +135,8 @@ jobs:
           uv run --locked --python 3.11 pytest
 
   build-examples:
+    needs: static-checks
+    if: needs.static-checks.outputs.docs-only != 'true'
     name: AVR / ${{ matrix.first }} + ${{ matrix.second }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
