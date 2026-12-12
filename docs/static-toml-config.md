@@ -133,11 +133,22 @@ interval and a larger connection timeout. A zero ping interval is core-only.
 
 Auto-off accepts up to 2,147,483,647 ms. The remaining half of the 32-bit clock cycle
 gives the scanner time to observe the deadline across rollover. Super-long scenes may
-turn protected relays on. They may only switch off or toggle unprotected relays. If a
-relay is named `all_off`, `off`, `none` or `disabled`, use an explicit `target`,
-`action` or `enabled` field for super-long clicks.
+turn protected relays on. They may only switch off or toggle unprotected relays. This
+rule also covers indirect effects. A super-long scene cannot turn on or toggle an output
+if its interlock would turn off a protected relay, including during local fallback. Keep
+the interlock and choose a different scene. If a relay is named `all_off`, `off`, `none`
+or `disabled`, use an explicit `target`, `action` or `enabled` field for super-long
+clicks.
+
+A pulse must last at least as long as the effective actuator debounce (100 ms by
+default). The generator checks known timings. The compiler checks the final value after
+any external build flags have been applied.
 
 ## Stack Export
+
+The standard Bridge topic layout has room for a device name of up to 240 ASCII
+characters. Longer names can still be used with a standalone Core up to its own 255-byte
+limit.
 
 `--print-stack-config` emits a single JSON document derived from the same normalized
 TOML model used for firmware generation. It is intended to remove drift between the

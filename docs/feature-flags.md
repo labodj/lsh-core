@@ -115,9 +115,14 @@ serial fairness and CPU headroom.
 | `CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP`      | mode-derived                   | Maximum complete bridge payloads dispatched in one loop pass.             |
 | `CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP`         | mode-derived                   | Maximum raw UART bytes drained in one loop pass.                          |
 | `CONFIG_COM_SERIAL_FLUSH_AFTER_SEND`              | debug: `1`, release: `0`       | Whether to flush the serial link after each payload.                      |
-| `CONFIG_DELAY_AFTER_RECEIVE_MS`                   | `50U`                          | Quiet window after bridge-side state-changing payloads.                   |
+| `CONFIG_DELAY_AFTER_RECEIVE_MS`                   | `50U`                          | Quiet window after any valid frame, including a ping.                     |
 | `CONFIG_NETWORK_CLICK_CHECK_INTERVAL_MS`          | `50U`                          | Pending network-click polling interval.                                   |
 | `CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS`     | `1000U`                        | Auto-off scan interval.                                                   |
+
+With continuous traffic, the first pending change starts a deadline of four quiet
+windows (200 ms by default). Later changes update the snapshot without restarting that
+deadline. A zero window lets the controller reply in the same loop. A repeated network
+ACK can retry the confirmation only until the original retry deadline.
 
 With MsgPack the core sizes its decoded input buffer from the v3 commands and the
 controller topology. A click ACK can occupy 15 bytes when both IDs exceed 127. Each

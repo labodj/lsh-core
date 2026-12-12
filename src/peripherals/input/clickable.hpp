@@ -218,27 +218,12 @@ private:
                 this->hasClickableFlag(CLICKABLE_FLAG_LONG_FIRED) || this->hasClickableFlag(CLICKABLE_FLAG_SUPER_LONG_FIRED);
             this->pressAge_ms = 0U;
             this->clearTimedActionFlags();
-            if constexpr (StaticConfigKnown)
-            {
-                if constexpr ((StaticDetectionFlags & QUICK_SHORT) != 0U)
-                {
-                    return ClickResult::NO_CLICK;
-                }
-                if constexpr ((StaticDetectionFlags & SHORT_ENABLED) != 0U)
-                {
-                    return timedActionFired ? ClickResult::NO_CLICK : ClickResult::SHORT_CLICK;
-                }
-                return ClickResult::NO_CLICK;
-            }
-            if (hasFlag(detectionFlags, QUICK_SHORT))
+            const uint8_t flagsForRelease = StaticConfigKnown ? StaticDetectionFlags : detectionFlags;
+            if (hasFlag(flagsForRelease, QUICK_SHORT) || timedActionFired)
             {
                 return ClickResult::NO_CLICK;
             }
-            if (!timedActionFired)
-            {
-                return hasFlag(detectionFlags, SHORT_ENABLED) ? ClickResult::SHORT_CLICK : ClickResult::NO_CLICK_NOT_SHORT_CLICKABLE;
-            }
-            return ClickResult::NO_CLICK;
+            return hasFlag(flagsForRelease, SHORT_ENABLED) ? ClickResult::SHORT_CLICK : ClickResult::NO_CLICK_NOT_SHORT_CLICKABLE;
         }
 
         if (!isStablePressed)
@@ -246,6 +231,10 @@ private:
             return ClickResult::NO_CLICK;
         }
 
+        if constexpr (StaticConfigKnown && ((StaticDetectionFlags & (LONG_ENABLED | SUPER_LONG_ENABLED)) == 0U))
+        {
+            return ClickResult::NO_CLICK_KEEPING_CLICKED;
+        }
         if (this->releaseDebouncePending())
         {
             return ClickResult::NO_CLICK_KEEPING_CLICKED;

@@ -125,29 +125,15 @@ static constexpr const bool COM_SERIAL_FLUSH_AFTER_SEND = (CONFIG_COM_SERIAL_FLU
 constexpr uint16_t PACKED_STATE_BYTES =
     CONFIG_PACKED_ACTUATOR_STATE_BYTES;  //!< Number of bytes required to represent all actuator states on wire.
 
-/*
-                Received ArduinoJson document storage, computed from the widest
-                decoded bridge command. Both JSON and MsgPack deserialize into
-                this JsonDocument-shaped pool.
-                Processor: AVR, Mode: Deserialize, Input Type: Stream
-                {"p":10} -> min: 10, recommended: 24
-                              -> (JSON_OBJECT_SIZE(1) + number of strings + string characters number)
-                              -> (8 + 2 + 6 = 16)
-                {"p":12,"s":[90,3]} -> min: JSON_ARRAY_SIZE(ceil(CONFIG_MAX_ACTUATORS / 8)) + JSON_OBJECT_SIZE(2) + 4
-                                      because `SET_STATE` uses packed state bytes, not one JSON element per actuator.
-                {"p":17,"t":2,"i":255,"c":255} -> min: JSON_OBJECT_SIZE(4)
-                {"p":13,"i":5,"s":0} -> min: 30, recommended: 48
-                                                     -> (JSON_OBJECT_SIZE(3) + number of strings + string characters number)
-                                                     -> (24 + 3 + 3 = 30)
-                We can use 48 as base minimum size
-                */
-constexpr uint16_t RECEIVED_DOC_MIN_SIZE = etl::bit_ceil(JSON_ARRAY_SIZE(PACKED_STATE_BYTES) + JSON_OBJECT_SIZE(2) +
-                                                         4U);  //!< Calculated minimum size for the decoded bridge document.
-constexpr uint16_t RECEIVED_DOC_SIZE =
-    RECEIVED_DOC_MIN_SIZE <= 48U
-        ? 48U
-        : RECEIVED_DOC_MIN_SIZE;  //!< Final allocated size for the received document, ensuring a minimum of 48 bytes.
-static_assert(RECEIVED_DOC_SIZE >= JSON_OBJECT_SIZE(4), "RECEIVED_DOC_SIZE must fit network click responses with correlation ID.");
+/// Packed state array and two fields. Stream decoding copies each one-character key plus its terminator.
+constexpr uint16_t RECEIVED_DOC_MIN_SIZE = etl::bit_ceil(JSON_ARRAY_SIZE(PACKED_STATE_BYTES) + JSON_OBJECT_SIZE(2) + 4U);
+/// Space for all four click response fields, including the correlation ID.
+constexpr uint16_t CLICK_DOC_SIZE = JSON_OBJECT_SIZE(4) + 8U;
+/// Preserve the 48-byte minimum even on targets with small JSON slots.
+constexpr uint16_t RECEIVED_DOC_BASE = CLICK_DOC_SIZE > 48U ? CLICK_DOC_SIZE : 48U;
+/// Shared receive capacity for the larger of the state and click documents.
+constexpr uint16_t RECEIVED_DOC_SIZE = RECEIVED_DOC_MIN_SIZE > RECEIVED_DOC_BASE ? RECEIVED_DOC_MIN_SIZE : RECEIVED_DOC_BASE;
+static_assert(RECEIVED_DOC_SIZE >= JSON_OBJECT_SIZE(4) + 8U, "RECEIVED_DOC_SIZE must fit network click responses with correlation ID.");
 
 #ifdef CONFIG_MSG_PACK
 constexpr uint16_t RAW_INPUT_BUFFER_SIZE = lsh::core::transport::maxInboundPayloadSize(PACKED_STATE_BYTES);

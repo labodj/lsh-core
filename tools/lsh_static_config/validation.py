@@ -226,11 +226,32 @@ def _validate_actuator_options(device: DeviceConfig) -> None:
                 )
 
 
+def _check_indirect_off(
+    device: DeviceConfig,
+    clickable: ClickableConfig,
+    step: ActionStep,
+    indirect_off: dict[str, set[str]],
+) -> None:
+    for target in step.targets:
+        if indirect_off[target]:
+            protected = sorted(indirect_off[target])
+            fail(
+                f"devices.{device.key}.clickables.{clickable.name}.super_long "
+                f"scene may switch off protected {protected} through "
+                f"the interlock of {target!r}."
+            )
+
+
 def _validate_clickable_targets(device: DeviceConfig) -> None:
     """Validate clickable local links and ensure every clickable can fire."""
     actuator_names = {actuator.name for actuator in device.actuators}
     protected_actuator_names = {
         actuator.name for actuator in device.actuators if actuator.protected
+    }
+    # Turning a relay on can switch another one off through its interlock.
+    indirect_off = {
+        actuator.name: protected_actuator_names.intersection(actuator.interlock_targets)
+        for actuator in device.actuators
     }
     for clickable in device.clickables:
         validate_target_set(
@@ -280,6 +301,8 @@ def _validate_clickable_targets(device: DeviceConfig) -> None:
                     f"devices.{device.key}.clickables.{clickable.name}.super_long "
                     "scene may switch off a protected actuator."
                 )
+            if step.operation in {"ON", "TOGGLE"}:
+                _check_indirect_off(device, clickable, step, indirect_off)
         _validate_click_timing(device, clickable)
         if (
             not _has_effective_short_action(clickable)
@@ -395,6 +418,7 @@ def validate_project(project: ProjectConfig) -> None:
     )
     for device in project.devices.values():
         _validate_device_name(device)
+        _validate_pulse_debounce(project, device)
         _validate_connection_timeout(project, device)
         previous_macro = build_macros.get(device.build_macro)
         if previous_macro is not None:
@@ -429,6 +453,23 @@ def validate_project(project: ProjectConfig) -> None:
                     )
                 guards[guard] = include_path
     validate_output_paths(project)
+
+
+def _validate_pulse_debounce(project: ProjectConfig, device: DeviceConfig) -> None:
+    """Check known timing values before generating the C++ static assertion."""
+    key = "CONFIG_ACTUATOR_DEBOUNCE_TIME_MS"
+    flags = [*project.common_raw_build_flags, *device.raw_build_flags]
+    if any(key in flag for flag in flags):
+        return  # The compiler resolves raw overrides and expressions.
+    debounce = (project.common_defines | device.defines).get(key, 100)
+    if type(debounce) is not int:
+        return
+    for actuator in device.actuators:
+        if actuator.pulse_ms is not None and actuator.pulse_ms < debounce:
+            fail(
+                f"devices.{device.key}.actuators.{actuator.name}.pulse "
+                f"must be at least timing.actuator_debounce ({debounce} ms)."
+            )
 
 
 def _validate_connection_timeout(project: ProjectConfig, device: DeviceConfig) -> None:

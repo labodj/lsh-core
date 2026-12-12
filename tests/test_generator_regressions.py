@@ -392,6 +392,8 @@ def test_check_format_and_optional_schema(tmp_path: Path) -> None:
         ("[serial]\nrx_buffer_size=1\n" + RELAYS, "rx_buffer_size"),
         ("[serial]\ntx_buffer_size=1\n" + RELAYS, "tx_buffer_size"),
         (RELAYS + "auto_off_ms=4294967295\n", "auto_off"),
+        (RELAYS + "pulse_ms=50\n", "actuator_debounce"),
+        ("[timing]\nactuator_debounce=150\n" + RELAYS + "pulse_ms=149\n", "150 ms"),
         (
             "[advanced.defines]\nCONFIG_CLICKABLE_LONG_CLICK_TIME_MS=1500\n" + RELAYS,
             "timing.long_click",
@@ -416,6 +418,39 @@ def test_reject_silent_runtime_errors(tmp_path: Path, text: str, error: str) -> 
     """Unsafe timer, buffer and action options fail before firmware generation."""
     with pytest.raises(gen.ConfigError, match=error):
         gen.parse_project(profile(tmp_path, text))
+
+
+@pytest.mark.parametrize("operation", ["on", "toggle"])
+@pytest.mark.parametrize("network", ["", ',network=true,fallback="local"'])
+def test_protected_interlock(tmp_path: Path, operation: str, network: str) -> None:
+    """Validate indirect OFF effects for local and fallback scenes."""
+    relays = RELAYS.replace('pin="3"', 'pin="3"\nprotected=true')
+    scene = f'[devices.demo.scenes.demo]\n{operation}="b"\n'
+    key = BUTTON + f'super_long={{scene="demo"{network}}}\n'
+    for pair in (
+        '[devices.demo.interlocks.pair]\nactuators=["a","b"]\n',
+        'interlock="a"\ndirected_interlock=true\n',
+    ):
+        with pytest.raises(gen.ConfigError, match=r"protected.*interlock"):
+            gen.parse_project(profile(tmp_path, relays + pair + scene + key))
+        off = '[devices.demo.scenes.demo]\noff="b"\n'
+        gen.parse_project(profile(tmp_path, relays + pair + off + key))
+    gen.parse_project(profile(tmp_path, relays + scene + key))
+
+
+def test_export_topic_boundary_and_pulse_override(tmp_path: Path) -> None:
+    """The core-only name limit is wider than the exported MQTT limit."""
+    limit = 240
+    for size in (limit, limit + 1):
+        path = profile(tmp_path, '[devices.demo]\nname="' + "a" * size + '"\n' + RELAYS)
+        project = gen.parse_project(path)
+        if size == limit:
+            gen.build_stack_config(project, ["demo"])
+        else:
+            with pytest.raises(gen.ConfigError, match="MQTT"):
+                gen.build_stack_config(project, ["demo"])
+    text = "[devices.demo.timing]\nactuator_debounce=50\n" + RELAYS + "pulse_ms=50\n"
+    gen.parse_project(profile(tmp_path, text))
 
 
 def test_maxi_alias_and_clock_boundary(tmp_path: Path) -> None:

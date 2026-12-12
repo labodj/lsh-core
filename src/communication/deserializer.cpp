@@ -85,31 +85,6 @@ namespace
 }
 
 /**
- * @brief Apply a packed state array after the dispatcher validated every byte.
- *
- * Keeping validation in a separate first pass makes the command transactional:
- * a malformed later byte can never leave the earlier relays modified.
- */
-template <uint8_t ByteIndex, uint8_t ByteCount> struct PackedStateApplier
-{
-    static void apply(const JsonArrayConst &statesArray, bool &anyStateChanged)
-    {
-        const uint8_t packedByte = statesArray[ByteIndex].as<uint8_t>();
-        anyStateChanged |= lsh::core::static_config::applyPackedActuatorStateByte(ByteIndex, packedByte);
-        PackedStateApplier<static_cast<uint8_t>(ByteIndex + 1U), ByteCount>::apply(statesArray, anyStateChanged);
-    }
-};
-
-template <uint8_t ByteCount> struct PackedStateApplier<ByteCount, ByteCount>
-{
-    static void apply(const JsonArrayConst &statesArray, bool &anyStateChanged)
-    {
-        static_cast<void>(statesArray);
-        static_cast<void>(anyStateChanged);
-    }
-};
-
-/**
  * @brief Validate one JSON scalar as a binary actuator state.
  *
  * @param value JSON value to validate.
@@ -277,20 +252,21 @@ auto deserializeAndDispatch(const JsonDocument &doc) -> DispatchResult
         }
 
         constexpr uint8_t expectedBytes = CONFIG_PACKED_ACTUATOR_STATE_BYTES;
-        if (statesArray.size() != expectedBytes)
-        {
-            break;
-        }
-
-        // Validate the complete snapshot before touching a relay. Applying while
-        // parsing would make a malformed later byte leave a partial state behind.
-        for (uint8_t byteIndex = 0U; byteIndex < expectedBytes; ++byteIndex)
+        // ArduinoJson arrays are linked lists. Validate in one linear pass,
+        // then commit in a second pass so a bad tail cannot change any relay.
+        uint8_t byteIndex = 0U;
+        for (const JsonVariantConst value : statesArray)
         {
             uint8_t packedByte = 0U;
-            if (!tryGetUint8Scalar(statesArray[byteIndex], packedByte) || !packedStateByteHasValidTail(byteIndex, packedByte))
+            if (byteIndex >= expectedBytes || !tryGetUint8Scalar(value, packedByte) || !packedStateByteHasValidTail(byteIndex, packedByte))
             {
                 return result;
             }
+            ++byteIndex;
+        }
+        if (byteIndex != expectedBytes)
+        {
+            return result;
         }
         result.payloadValid = true;
         if (!BridgeSync::allowsMutatingCommands())
@@ -299,7 +275,11 @@ auto deserializeAndDispatch(const JsonDocument &doc) -> DispatchResult
         }
 
         bool anyStateChanged = false;
-        PackedStateApplier<0U, expectedBytes>::apply(statesArray, anyStateChanged);
+        byteIndex = 0U;
+        for (const JsonVariantConst value : statesArray)
+        {
+            anyStateChanged |= lsh::core::static_config::applyPackedActuatorStateByte(byteIndex++, value.as<uint8_t>());
+        }
         result.stateChanged = anyStateChanged;
         break;
     }

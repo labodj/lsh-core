@@ -16,7 +16,7 @@ namespace Debug
 {}
 namespace constants::timings
 {
-constexpr uint16_t CLICKABLE_SCAN_INTERVAL_MS = 1, NETWORK_CLICK_CHECK_INTERVAL_MS = 1, DELAY_AFTER_RECEIVE_MS = 0;
+constexpr uint16_t CLICKABLE_SCAN_INTERVAL_MS = 1, NETWORK_CLICK_CHECK_INTERVAL_MS = 1, DELAY_AFTER_RECEIVE_MS = 50;
 }
 namespace constants::bridgeSerial
 {
@@ -50,8 +50,10 @@ void tick(uint16_t)
 }  // namespace BridgeSync
 namespace Serializer
 {
+unsigned sent;
 bool serializeActuatorsState()
 {
+    ++sent;
     return true;
 }
 }  // namespace Serializer
@@ -104,6 +106,7 @@ struct ReceiveResult
 ReceiveResult receiveAndDispatch(uint16_t)
 {
     serial.pending = false;
+    receiveIdleAge_ms = 0;
     remaining[0] = pulseMs;
     return {};
 }
@@ -152,4 +155,15 @@ int main()
         lsh::core::loop();
         assert(remaining[0] == 0 && remaining[1] == 0);
     }
+
+    // Repeated valid frames keep RX busy. New changes must not postpone
+    // publication indefinitely, even when there is no quiet interval.
+    const auto sent = Serializer::sent;
+    for (unsigned elapsed = 0; elapsed < 200; elapsed += 40)
+    {
+        timeKeeper::now += 40;
+        serial.pending = true;
+        lsh::core::loop();
+    }
+    assert(Serializer::sent > sent);
 }

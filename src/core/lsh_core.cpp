@@ -149,6 +149,13 @@ void loop()
     uint8_t receivedPayloadsThisLoop = 0U;  //!< Number of bridge payloads already dispatched in this loop iteration.
     uint16_t receivedBytesThisLoop = 0U;    //!< Raw UART bytes already consumed in this loop iteration.
 
+    // A continuous RX burst must not suppress a local change indefinitely.
+    static uint16_t pendingAge_ms = 0U;
+    if (mustTransmitStateToBridge)
+    {
+        pendingAge_ms = timeUtils::addElapsedTimeSaturated(pendingAge_ms, loopElapsed_ms);
+    }
+
     auto noteActuatorStateChanged = [&](bool stateChanged)
     {
         if (stateChanged)
@@ -279,11 +286,13 @@ void loop()
     // that protects the link from immediate reply collisions after an inbound frame.
     if (mustTransmitStateToBridge)
     {
-        if (BridgeSerial::receiveIdleAge_ms >= DELAY_AFTER_RECEIVE_MS)
+        constexpr uint16_t maxDeferral_ms = 4U * DELAY_AFTER_RECEIVE_MS;
+        if (BridgeSerial::receiveIdleAge_ms >= DELAY_AFTER_RECEIVE_MS || pendingAge_ms >= maxDeferral_ms)
         {
             if (Serializer::serializeActuatorsState())
             {
                 mustTransmitStateToBridge = false;
+                pendingAge_ms = 0U;
             }
         }
     }

@@ -21,6 +21,7 @@
 #include "communication/bridge_serial.hpp"
 
 #include "communication/deserializer.hpp"
+#include "communication/frame_reader.hpp"
 #include "communication/msgpack_serial_framing.hpp"
 #include "communication/constants/config.hpp"
 #include "communication/constants/protocol.hpp"
@@ -112,10 +113,10 @@ auto receiveAndDispatch(uint16_t maxBytesToConsume) -> ReceiveResult
         }
 
         receivedDocument.clear();
-        const DeserializationError deserializationError =
-            deserializeMsgPack(receivedDocument, msgPackFrameReceiver.frameData(), msgPackFrameReceiver.frameLength());
+        lsh::transport::FrameReader reader(msgPackFrameReceiver.frameData(), msgPackFrameReceiver.frameLength());
+        const DeserializationError deserializationError = deserializeMsgPack(receivedDocument, reader);
         msgPackFrameReceiver.reset();
-        if (deserializationError != DeserializationError::Ok)
+        if (deserializationError != DeserializationError::Ok || !reader.empty())
         {
             DPL(deserializationError.f_str());
             return receiveResult;
@@ -162,10 +163,11 @@ auto receiveAndDispatch(uint16_t maxBytesToConsume) -> ReceiveResult
                 rawInputBuffer[bufferedBytesCount] = '\0';  // Null-terminate the completed string.
 
                 // The message is complete. Attempt to parse it.
-                const DeserializationError deserializationError = deserializeJson(receivedDocument, rawInputBuffer);
+                lsh::transport::FrameReader reader(rawInputBuffer, bufferedBytesCount);
+                const DeserializationError deserializationError = deserializeJson(receivedDocument, reader);
                 bufferedBytesCount = 0U;  // Reset buffer for next msg
 
-                if (deserializationError == DeserializationError::Ok)
+                if (deserializationError == DeserializationError::Ok && reader.jsonComplete())
                 {
                     DP(FPSTR(dStr::JSON_RECEIVED), FPSTR(dStr::COLON_SPACE));
                     DPJ(receivedDocument);

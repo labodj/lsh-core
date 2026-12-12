@@ -165,19 +165,15 @@ auto appendActiveNetworkClick(uint8_t clickableIndex, constants::ClickType click
     return &entry;
 }
 
-template <uint8_t SlotIndex> void advanceActiveTimerSlots(uint16_t elapsed_ms)
+void advanceActiveTimerSlots(uint16_t elapsed_ms)
 {
-    // The number of network-click slots is fully generated. Recursing over the
-    // compile-time slot count lets AVR-GCC erase the loop counter and branch
-    // bookkeeping for small profiles while preserving identical behavior.
-    if constexpr (SlotIndex < constants::config::MAX_ACTIVE_NETWORK_CLICKS)
+    for (uint8_t slot = 0U; slot < constants::config::MAX_ACTIVE_NETWORK_CLICKS; ++slot)
     {
-        auto &entry = activeNetworkClicks[SlotIndex];
+        auto &entry = activeNetworkClicks[slot];
         if (isNetworkClickActive(entry))
         {
             entry.age_ms = timeUtils::addElapsedTimeSaturated(entry.age_ms, elapsed_ms);
         }
-        advanceActiveTimerSlots<static_cast<uint8_t>(SlotIndex + 1U)>(elapsed_ms);
     }
 }
 
@@ -205,52 +201,45 @@ void advanceActiveTimersTo(uint32_t now)
 
     lastTimersUpdateTime_ms = now;
     const uint16_t elapsed_ms = (elapsedSinceLastUpdate_ms > UINT16_MAX) ? UINT16_MAX : static_cast<uint16_t>(elapsedSinceLastUpdate_ms);
-    advanceActiveTimerSlots<0U>(elapsed_ms);
+    advanceActiveTimerSlots(elapsed_ms);
 }
 
-template <uint8_t SlotIndex> auto checkAllNetworkClickTimerSlots(bool failover) -> bool
+// Both the periodic sweep and explicit checks use the same per-slot policy.
+auto checkSlot(uint8_t slot, bool failover) -> bool
 {
-    // Keep this sweep generated-slot based instead of walking a dynamic vector:
-    // each slot has a fixed clickable/type owner, so the compiler can fold the
-    // slot-index dispatch used by the generated static_config accessors.
-    if constexpr (SlotIndex >= constants::config::MAX_ACTIVE_NETWORK_CLICKS)
+    const auto &entry = activeNetworkClicks[slot];
+    if (!isNetworkClickActive(entry))
     {
-        static_cast<void>(failover);
         return false;
     }
-
-    using constants::timings::NETWORK_CLICK_ACK_TIMEOUT_MS;
-    using constants::timings::NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS;
-    bool localFallbackPerformed = false;
-    auto &entry = activeNetworkClicks[SlotIndex];
-    if (isNetworkClickActive(entry))
+    const auto clickType = lsh::core::static_config::getNetworkClickType(slot);
+    const auto clickableIndex = lsh::core::static_config::getNetworkClickClickableIndex(slot);
+    if (isNetworkClickAcked(entry))
     {
-        const constants::ClickType clickType = lsh::core::static_config::getNetworkClickType(SlotIndex);
-        const uint8_t clickableIndex = lsh::core::static_config::getNetworkClickClickableIndex(SlotIndex);
-
-        if (isNetworkClickAcked(entry))
+        if (entry.age_ms >= constants::timings::NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS ||
+            Serializer::serializeNetworkClick(clickableIndex, clickType, true, entry.correlationId))
         {
-            if (entry.age_ms >= NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS)
-            {
-                DPL("Dropping acknowledged network click after confirm retry timeout.");
-                eraseActiveNetworkClickAt(SlotIndex);
-            }
-            else if (entry.correlationId != 0U && Serializer::serializeNetworkClick(clickableIndex, clickType, true, entry.correlationId))
-            {
-                eraseActiveNetworkClickAt(SlotIndex);
-            }
+            eraseActiveNetworkClickAt(slot);
         }
-        else if (failover || entry.age_ms >= NETWORK_CLICK_ACK_TIMEOUT_MS)
-        {
-            DPL(FPSTR(dStr::EXPIRED), FPSTR(dStr::SPACE), FPSTR(dStr::CLICKABLE), FPSTR(dStr::SPACE), FPSTR(dStr::INDEX),
-                FPSTR(dStr::COLON_SPACE), clickableIndex);
-            localFallbackPerformed = lsh::core::static_config::runNetworkClickFallback(clickableIndex, clickType);
-            eraseActiveNetworkClickAt(SlotIndex);
-        }
+        return false;
     }
+    if (!failover && entry.age_ms < constants::timings::NETWORK_CLICK_ACK_TIMEOUT_MS)
+    {
+        return false;
+    }
+    const bool changed = lsh::core::static_config::runNetworkClickFallback(clickableIndex, clickType);
+    eraseActiveNetworkClickAt(slot);
+    return changed;
+}
 
-    const bool laterFallbackPerformed = checkAllNetworkClickTimerSlots<static_cast<uint8_t>(SlotIndex + 1U)>(failover);
-    return localFallbackPerformed || laterFallbackPerformed;
+auto checkAllNetworkClickTimerSlots(bool failover) -> bool
+{
+    bool changed = false;
+    for (uint8_t slot = 0U; slot < constants::config::MAX_ACTIVE_NETWORK_CLICKS; ++slot)
+    {
+        changed |= checkSlot(slot, failover);
+    }
+    return changed;
 }
 }  // namespace
 
@@ -330,11 +319,17 @@ auto confirm(uint8_t clickableIndex, constants::ClickType clickType) -> bool
     }
 
     advanceActiveTimersTo(timeKeeper::getTime());
-    markNetworkClickAcked(*entry);
-    // Once the ACK has arrived, the confirm retry budget must start from the
-    // ACK moment, not from the original request. Otherwise a late ACK could
-    // leave no real time for the bridge to receive NETWORK_CLICK_CONFIRM.
-    entry->age_ms = 0U;
+    // Duplicate ACKs may retry the confirmation but cannot extend its deadline.
+    if (!isNetworkClickAcked(*entry))
+    {
+        markNetworkClickAcked(*entry);
+        entry->age_ms = 0U;
+    }
+    else if (entry->age_ms >= constants::timings::NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS)
+    {
+        eraseNetworkClick(clickableIndex, clickType);
+        return thereAreActiveNetworkClicks();
+    }
     const uint8_t correlationId = entry->correlationId;
     if (Serializer::serializeNetworkClick(clickableIndex, clickType, true, correlationId))
     {
@@ -410,7 +405,9 @@ auto isNetworkClickExpired(uint8_t clickableIndex, constants::ClickType clickTyp
     }
 
     advanceActiveTimersTo(timeKeeper::getTime());
-    if (entry->age_ms >= NETWORK_CLICK_ACK_TIMEOUT_MS)  // It's expired
+    const uint16_t timeout =
+        isNetworkClickAcked(*entry) ? constants::timings::NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS : NETWORK_CLICK_ACK_TIMEOUT_MS;
+    if (entry->age_ms >= timeout)
     {
         eraseNetworkClick(clickableIndex, clickType);
         return true;
@@ -433,39 +430,13 @@ auto isNetworkClickExpired(uint8_t clickableIndex, constants::ClickType clickTyp
 auto checkNetworkClickTimer(uint8_t clickableIndex, constants::ClickType clickType, bool failover) -> bool
 {
     DP_CONTEXT();
-    using constants::timings::NETWORK_CLICK_ACK_TIMEOUT_MS;
-    using constants::timings::NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS;
-
-    auto *const entry = findActiveNetworkClick(clickableIndex, clickType);
-    if (entry == nullptr)
+    const uint8_t slot = findActiveNetworkClickSlotIndex(clickableIndex, clickType);
+    if (slot == UINT8_MAX)
     {
         return false;
     }
-
-    bool localFallbackPerformed = false;  // True if a network click expired and a local click has been performed
-
     advanceActiveTimersTo(timeKeeper::getTime());
-    if (isNetworkClickAcked(*entry))
-    {
-        if (entry->age_ms >= NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS)
-        {
-            eraseNetworkClick(clickableIndex, clickType);
-            return false;
-        }
-
-        if (Serializer::serializeNetworkClick(clickableIndex, clickType, true, entry->correlationId))
-        {
-            eraseNetworkClick(clickableIndex, clickType);
-        }
-        return false;
-    }
-
-    if (failover || entry->age_ms >= NETWORK_CLICK_ACK_TIMEOUT_MS)  // expired
-    {
-        localFallbackPerformed |= lsh::core::static_config::runNetworkClickFallback(clickableIndex, clickType);
-        eraseNetworkClick(clickableIndex, clickType);
-    }
-    return localFallbackPerformed;
+    return checkSlot(slot, failover);
 }
 
 /**
@@ -486,7 +457,7 @@ auto checkAllNetworkClicksTimers(bool failover) -> bool
     {
         return false;
     }
-    return checkAllNetworkClickTimerSlots<0U>(failover);
+    return checkAllNetworkClickTimerSlots(failover);
 }
 
 #else

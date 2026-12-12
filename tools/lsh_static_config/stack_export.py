@@ -6,7 +6,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from .constants import UINT16_MAX
+from .constants import UINT8_MAX, UINT16_MAX
 from .errors import fail
 from .models import DefineValue
 from .platformio import merged_defines, render_escaped_build_flag_define
@@ -296,6 +296,25 @@ def _bridge_build_flags(
         fail(
             f"devices.{device.key}: stack export requires 0 < timing.ping_interval "
             f"< timing.connection_timeout <= {UINT16_MAX}."
+        )
+    # Match the bridge's uint8_t topic storage including separator and spare bytes.
+    longest_suffix = max(
+        map(
+            len,
+            (
+                TOPIC_SUFFIX_INPUT,
+                TOPIC_SUFFIX_CONF,
+                TOPIC_SUFFIX_STATE,
+                TOPIC_SUFFIX_EVENTS,
+                TOPIC_SUFFIX_BRIDGE,
+            ),
+        )
+    )
+    max_name = UINT8_MAX - len(LSH_BASE_PATH) - longest_suffix - 5
+    if len(device.device_name.encode("utf-8")) > max_name:
+        fail(
+            f"devices.{device.key}.name exceeds {max_name} bytes for the "
+            "generated bridge MQTT topics."
         )
     bridge_defines = [
         DefineValue("CONFIG_MAX_ACTUATORS", _uint_literal(len(device.actuators))),
