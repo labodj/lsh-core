@@ -154,7 +154,8 @@ def test_v3_inbound_command_capacity(tmp_path: Path) -> None:
         check=True,
     )
     golden = root / "vendor/lsh-protocol/shared/lsh_protocol_golden_payloads.json"
-    vectors = json.loads(golden.read_text())["wireVectors"].values()
+    fixtures = json.loads(golden.read_text())
+    vectors = fixtures["wireVectors"].values()
     stream = b"".join(bytes.fromhex(v["uart"]) for v in vectors)
     payloads = [bytes.fromhex(v["msgpack"]) for v in vectors]
     assert payloads
@@ -162,3 +163,13 @@ def test_v3_inbound_command_capacity(tmp_path: Path) -> None:
         [str(binary)], input=stream, capture_output=True, check=True
     )
     assert result.stdout == b"".join(bytes([len(raw)]) + raw for raw in payloads)
+
+    for name, trace in fixtures["uartRecovery"].items():
+        result = subprocess.run(  # noqa: S603 - same test binary as above.
+            [str(binary), "--trace"],
+            input=bytes.fromhex(trace["uart"]),
+            capture_output=True,
+            check=True,
+        )
+        expected = trace["events"].encode("ascii") + bytes.fromhex(trace["recovered"])
+        assert result.stdout == expected, name

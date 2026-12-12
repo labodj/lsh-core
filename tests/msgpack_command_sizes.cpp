@@ -56,8 +56,37 @@ template <unsigned Actuators> static void checkSetState()
     expectAccepted<Actuators>(payload);
 }
 
-int main()
+// Trace each byte so that discarding one malformed frame cannot hide a
+// second error during resynchronization.
+static void traceRecovery()
 {
+    char buffer[2]{};
+    MsgPackFrameReceiver receiver(buffer, sizeof(buffer));
+    char byte;
+    while (std::cin.get(byte))
+    {
+        const auto result = receiver.consumeByte(static_cast<uint8_t>(byte), 0);
+        if (result == MsgPackFrameConsumeResult::FrameComplete)
+        {
+            std::cout.put('F');
+            std::cout.write(buffer, receiver.frameLength());
+            receiver.reset();
+        }
+        else
+        {
+            std::cout.put(result == MsgPackFrameConsumeResult::FrameDiscarded ? 'D' : '.');
+        }
+    }
+}
+
+int main(int argc, char **)
+{
+    if (argc > 1)
+    {
+        traceRecovery();
+        return 0;
+    }
+
     for (uint8_t command : {14, 16})  // NETWORK_CLICK_ACK and FAILOVER_CLICK
         for (uint8_t button : {7, 127, 128, 255})
             for (uint8_t correlation : {127, 128, 192, 219, 255})
