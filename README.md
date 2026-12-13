@@ -3,28 +3,20 @@
 [![PlatformIO Registry](https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg)](https://registry.platformio.org/libraries/labodj/lsh-core)
 [![CI](https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/labodj/lsh-core/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&sort=semver)](https://github.com/labodj/lsh-core/releases/latest)
-[![API Documentation](https://img.shields.io/badge/API%20Reference-Doxygen-blue.svg)](https://labodj.github.io/lsh-core/)
-[![License](https://img.shields.io/github/license/labodj/lsh-core.svg)](https://github.com/labodj/lsh-core/blob/main/LICENSE)
 
-`lsh-core` is the controller-side firmware library for the **Labo Smart Home** stack. It
-runs on an Arduino-compatible controller, owns the physical inputs and outputs, handles
-local behavior for buttons, relays and indicators, and talks to an ESP32 `lsh-bridge`
-over serial.
+**[Start with Labo Smart Home](https://github.com/labodj/labo-smart-home#quick-start)**
+· [Command reference](https://github.com/labodj/labo-smart-home/blob/main/COMMANDS.md)
 
-The path documented in most detail is a Controllino-style AVR controller paired with
-`lsh-bridge`, MQTT and the LSH coordinator. You can still inspect or reuse the library
-on its own, but the public documentation uses that full stack as the reference path.
+Use `lsh-core` to make a wired button switch a relay on the controller, even when the
+network is down. The LSH launcher installs this library automatically.
 
-Since `v3.0.0`, configuration is TOML-first. You describe devices, buttons, relays, pins
-and click behavior in `lsh_devices.toml`; the generator emits the optimized C++ profile
-before compilation. Most device profiles do not need hand-written topology code.
+**Try one light.** In the guided setup choose `panel`, add `light` on `R0` and map
+`wall_button` on `A0` to it. Check those example pins against your board in
+`core/lsh_devices.toml`. Run `python lsh-stack.pyz setup` in the installation folder.
+After a separate USB upload, a short press toggles the relay locally.
 
-For a first installation, follow the
-[LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start) to download the
-launcher, create the starter and compile its firmware. You can build it on your computer
-before connecting either board. Edit `core/lsh_devices.toml` for buttons, relays and
-pins, and `lsh_stack.toml` for bridge profiles, MQTT settings and actions shared across
-devices.
+The generator turns TOML into a static controller profile before compilation. For a
+controller-only project see [First build](#first-build).
 
 ## What lsh-core Owns
 
@@ -220,11 +212,17 @@ select its serial port for the upload:
 
 ```bash
 platformio device list
+```
+
+Replace `YOUR_PORT` with that board's port. Run this only when ready to replace the
+firmware.
+
+```bash
 platformio run -e core_panel --target upload --upload-port YOUR_PORT
 ```
 
-Replace `YOUR_PORT` with that board's port from the list. In a full-stack installation,
-use the device-specific instructions in `generated/README.generated.md`.
+In a full-stack installation, use the device-specific instructions in
+`generated/README.generated.md`.
 
 From a checkout of this repository, use the example paths shown in
 [First Build](https://github.com/labodj/lsh-core#first-build).
