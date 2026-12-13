@@ -23,6 +23,7 @@ from .constants import (
 from .errors import fail
 from .lockfile import apply_id_lock
 from .presets import resolve_preset
+from .public_click_actions import click_type_from_action, normalize_string_action
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -107,16 +108,6 @@ SERIAL_BUFFER_FLAG_MAP = {
     "tx_buffer_size": "SERIAL_TX_BUFFER_SIZE",
 }
 
-LONG_ACTION_MAP = {
-    "toggle": "normal",
-    "on": "on_only",
-    "off": "off_only",
-}
-
-SUPER_LONG_ACTION_MAP = {
-    "all_off": "normal",
-    "off": "selective",
-}
 MIN_INTERLOCK_GROUP_ACTUATORS = 2
 
 NETWORK_FALLBACK_ALIASES = {
@@ -1116,7 +1107,7 @@ def _normalize_timed_action(
             return {"enabled": True, "time_ms": default_ms}
         return raw
     if isinstance(raw, str):
-        shorthand = _normalize_string_action(raw, action_name)
+        shorthand = normalize_string_action(raw, action_name)
         if not isinstance(shorthand, list):
             if raw.lower() in aliases.actuator_names:
                 fail(
@@ -1174,7 +1165,7 @@ def _normalize_timed_action_table(
     if action is None and targets and action_name == "super_long":
         action = "off"
     if action is not None:
-        normalized["type"] = _click_type_from_action(
+        normalized["type"] = click_type_from_action(
             action,
             path,
             action_name,
@@ -1235,39 +1226,6 @@ def _copy_timed_action_fields(table: TomlTable, path: str) -> TomlTable:
             fail(f"{path}.fallback must be one of: {choices}.")
         normalized["fallback"] = NETWORK_FALLBACK_ALIASES[fallback]
     return normalized
-
-
-def _normalize_string_action(raw: str, action_name: str) -> TomlValue:
-    """Normalize compact string click actions."""
-    value = raw.lower()
-    if action_name == "super_long":
-        if value in SUPER_LONG_ACTION_MAP:
-            return {"type": SUPER_LONG_ACTION_MAP[value]}
-        if value in {"none", "disabled"}:
-            return {"enabled": False}
-    return [raw]
-
-
-def _click_type_from_action(
-    action: str,
-    path: str,
-    action_name: str,
-    *,
-    has_targets: bool,
-) -> str:
-    """Map public action names onto the internal click type vocabulary."""
-    if action_name == "long":
-        if action not in LONG_ACTION_MAP:
-            choices = ", ".join(sorted(LONG_ACTION_MAP))
-            fail(f"{path}.action must be one of: {choices}.")
-        return LONG_ACTION_MAP[action]
-    if action not in SUPER_LONG_ACTION_MAP:
-        choices = ", ".join(sorted(SUPER_LONG_ACTION_MAP))
-        fail(f"{path}.action must be one of: {choices}.")
-    click_type = SUPER_LONG_ACTION_MAP[action]
-    if click_type == "normal" and has_targets:
-        fail(f'{path}.action="{action}" cannot also list targets.')
-    return click_type
 
 
 def _get_optional_action(table: TomlTable, path: str) -> str | None:
