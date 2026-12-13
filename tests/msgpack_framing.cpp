@@ -12,9 +12,7 @@ int main()
 {
     char buffer[8]{};
     MsgPackFrameReceiver receiver(buffer, sizeof(buffer));
-    const auto consume = [&receiver](uint8_t byte, uint32_t now) {
-        return receiver.consumeByte(byte, now);
-    };
+    const auto consume = [&receiver](uint8_t byte, uint32_t now) { return receiver.consumeByte(byte, now); };
 
     assert(consume(0x81U, 1U) == Result::Incomplete);
     assert(receiver.frameLength() == 0U);
@@ -58,9 +56,7 @@ int main()
 
     char smallBuffer[2]{};
     MsgPackFrameReceiver smallReceiver(smallBuffer, sizeof(smallBuffer));
-    const auto consumeSmall = [&smallReceiver](uint8_t byte, uint32_t now) {
-        return smallReceiver.consumeByte(byte, now);
-    };
+    const auto consumeSmall = [&smallReceiver](uint8_t byte, uint32_t now) { return smallReceiver.consumeByte(byte, now); };
     assert(consumeSmall(MSGPACK_FRAME_END, 32U) == Result::Incomplete);
     assert(consumeSmall(0x07U, 33U) == Result::Incomplete);
     assert(consumeSmall(0x08U, 34U) == Result::Incomplete);
