@@ -245,5 +245,5 @@ platformio pkg publish --owner labodj --type library --no-interactive
 After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^4.0.6
+lib_deps = labodj/lsh-core @ ^4.0.7
 ```
