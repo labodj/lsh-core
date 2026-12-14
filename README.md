@@ -16,7 +16,8 @@ network is down. The LSH launcher installs this library automatically.
 After a separate USB upload, a short press toggles the relay locally.
 
 The generator turns TOML into a static controller profile before compilation. For a
-controller-only project see [First build](#first-build).
+controller-only project see
+[First build](https://github.com/labodj/lsh-core#first-build).
 
 ## What lsh-core Owns
 
