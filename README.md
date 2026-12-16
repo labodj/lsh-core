@@ -1,48 +1,29 @@
-# Labo Smart Home · Core
+# Labo Smart Home Core
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core-dark.webp">
-  <img align="right" width="100" height="100" alt="" src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp">
+  <img align="right" width="84" height="84" alt="" src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp">
 </picture>
 
-[![PlatformIO Registry](https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg)](https://registry.platformio.org/libraries/labodj/lsh-core)
-[![CI](https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/labodj/lsh-core/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&sort=semver)](https://github.com/labodj/lsh-core/releases/latest)
+The Core is the part of [Labo Smart Home](https://github.com/labodj/labo-smart-home)
+that runs on a wired controller. It reads buttons and switches relays locally, so you
+can automate a whole room without a network or server.
 
-**[Build one light](#first-build)** ·
-[Use the optional wizard](https://github.com/labodj/labo-smart-home#quick-start) ·
-[Edit the wiring](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md)
+Choose which light a button controls in `lsh_devices.toml`, a plain text file. You can
+also turn a light off after a set time or switch several lights with one press.
 
-A button can switch a relay on the controller alone. The local loop also works when the
-network is down. `lsh-core` turns a small TOML file into a static controller profile at
-build time.
-
-**Changing a switch?** In `lsh_devices.toml`, find the button by name or pin. For a
-simple toggle, edit `short` to point to a different actuator key and build the same
-controller. Keep `lsh_devices.lock.toml` alongside your configuration.
-
-## What lsh-core Owns
-
-`lsh-core` is intentionally close to the physical panel:
-
-- it reads wired inputs
-- it drives relays and indicators
-- it keeps local behavior usable when the network is unavailable
-- it emits controller topology and state to the bridge
-- it applies local fallback when a network-assisted click cannot complete
-
-The bridge, MQTT broker and coordinator add visibility and distributed behavior. The
-physical panel does not depend on those layers for its local loop.
+**[Build the example](#first-build)** ·
+[Use the setup wizard](https://github.com/labodj/labo-smart-home#quick-start) ·
+[Edit a project](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md#reopen-a-project)
 
 ## What You Need
 
-Use PlatformIO with Python 3.11 or newer and an Arduino-compatible AVR target. The first
-example uses a Controllino Maxi. Match the pin labels to your own board. Compiling is
-possible without hardware. The first build needs internet access to install the pinned
-packages.
+Install [PlatformIO](https://platformio.org/install) to build the firmware and
+[Python 3.11 or newer](https://www.python.org/downloads/) to read the configuration. The
+first build downloads the libraries. You can try it before connecting a board.
 
-The ESP32 Bridge is optional. Add it for MQTT/Homie. To coordinate multiple controllers,
-run LSH Logic in Node-RED or the standalone Coordinator.
+The example targets a Controllino Maxi. For another Arduino-compatible AVR board, check
+[board support](#board-support) and match the pins to your wiring.
 
 ## First Build
 
@@ -55,25 +36,25 @@ checkout, the equivalent command is
 platformio run -d examples/one-button
 ```
 
-Look for `.pio/build/kitchen_release/firmware.hex` inside the example. The button on A0
-targets R0. Change `short = "ceiling"` to `short = "desk"` under
-`[devices.kitchen.buttons.door]` and build again to target R1. The controller keeps its
-Bridge serial port available. Upload is a separate step.
+Look for `.pio/build/kitchen_release/firmware.hex` inside the example. Uploading the
+program to the controller is a [separate step](#building-and-uploading).
+
+**Change the light a button controls.** Open `lsh_devices.toml`, find
+`[devices.kitchen.buttons.door]` and change `short = "ceiling"` to `short = "desk"`.
+Build again. The same button on A0 now targets relay R1 instead of R0. Keep
+`lsh_devices.lock.toml` with your configuration so the IDs stay the same.
 
 For multiple controllers, see the
 [two-controller project](https://github.com/labodj/lsh-core/tree/main/examples/multi-device-project).
 Run `platformio run -d examples/multi-device-project -e J1_release` from the checkout.
 `J2_release` adds a network click with local fallback.
 
-[Reopen an existing project](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md#reopen-a-project)
-to edit the same file and keep its IDs.
+## Start with the Wizard
 
-## Create a Consumer Project
-
-The copied folder above is already a standalone project. For a guided start, download
-the launcher from the
-[LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start). In the
-directory containing `lsh-stack.pyz`, run:
+The example above is a complete project. To create one from scratch, download the setup
+tool from the [LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start).
+For this walkthrough, keep the default settings and skip the build when the wizard asks.
+The `setup` command below will build it.
 
 ```bash
 python lsh-stack.pyz new my-lsh-core
@@ -82,8 +63,9 @@ python lsh-stack.pyz setup
 python lsh-stack.pyz core list
 ```
 
-Keep `lsh_devices.lock.toml` alongside the topology. You can stop after the local test.
-The Bridge UART remains reserved. To expand the same project later, preview
+You can stop after the local test. The controller keeps a serial port ready for an
+optional [ESP32 Bridge](https://github.com/labodj/lsh-bridge), which connects it to the
+network. To expand the same project later, preview
 `python lsh-stack.pyz bridge add --dry-run`, run `python lsh-stack.pyz bridge add` and
 repeat `setup`.
 
@@ -189,8 +171,10 @@ For the full public runtime profile, read the
 
 ## Network Clicks and Fallback
 
-Long and super-long clicks can ask the coordinator to perform distributed work. If the
-network path does not complete in time, `lsh-core` applies the configured fallback.
+A long or super-long press can ask a coordinator to control another room. If the Core
+receives no acknowledgement in time, it runs the configured fallback. Once the
+coordinator acknowledges the request, the Core retries sending the confirmation if
+needed and skips the local fallback to avoid acting twice.
 
 ```toml
 long = { network = true, fallback = "local", targets = ["ceiling"], action = "on" }
@@ -202,6 +186,10 @@ Use `fallback = "local"` when the button needs to act on the local controller to
 is available.
 
 ## Documentation
+
+[![PlatformIO Registry](https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg)](https://registry.platformio.org/libraries/labodj/lsh-core)
+[![CI](https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/labodj/lsh-core/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&sort=semver)](https://github.com/labodj/lsh-core/releases/latest)
 
 - [DOCS.md](https://github.com/labodj/lsh-core/blob/main/DOCS.md): repository
   documentation map

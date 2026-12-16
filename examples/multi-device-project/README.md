@@ -65,7 +65,7 @@ Build this example in the checkout. Its PlatformIO dependency and generator hook
 use paths relative to the repository root.
 
 For your own controller, follow
-[Create a Consumer Project](../../README.md#create-a-consumer-project) to generate an
+[Start with the Wizard](../../README.md#start-with-the-wizard) to generate an
 independent project. Adjust the device name, buttons, relays and pins in its
 `lsh_devices.toml`, then build it with the environment created for that project. The
 profiles above show how to add network-click behavior after the local buttons work.
