@@ -107,17 +107,18 @@ generated ON path starts or restarts the pulse. OFF cancels it.
 ## Local Groups
 
 ```toml
-[devices.kitchen.groups.main_lights]
-targets = ["ceiling", "worktop", "ambient"]
+[devices.kitchen.groups]
+main_lights = ["ceiling", "worktop", "ambient"]
 
 [devices.kitchen.buttons.main]
 pin = "A2"
-short = { group = "main_lights" }
-long = { action = "off", group = "main_lights" }
+short = "main_lights"
+long = { action = "off", targets = "main_lights" }
 ```
 
-Groups are configuration-only aliases. The generator expands them into direct actuator
-operations, so they improve readability without adding runtime lookup tables.
+To have this button operate only the worktop light, change `short` to `"worktop"`. Keep
+the group definition if another action still uses it. Choose names distinct from your
+relays. The generator resolves groups at build time.
 
 ## Scenes
 
@@ -139,7 +140,7 @@ keeps mixed scenes deterministic.
 ```toml
 [devices.kitchen.buttons.bedtime]
 pin = "A4"
-super_long = { action = "off", group = "main_lights" }
+super_long = "main_lights"
 ```
 
 Use this when a panel should shut down a known set of outputs but must not touch the

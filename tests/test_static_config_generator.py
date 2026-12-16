@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from tools import generate_lsh_static_config as gen
-from tools.lsh_static_config.legacy_migration import migrate_file
 
 DEFAULT_ACTUATOR = """
 [devices.panel.actuators.relay]
@@ -229,7 +228,7 @@ def test_generates_sparse_static_profile_without_runtime_tables() -> None:
 
 
 def test_stack_config_export_bridges_toml_to_runtime_consumers() -> None:
-    """The stack export carries bridge flags, coordinator config and footprint."""
+    """The Core owns serial settings, stable IDs and local resources."""
     clickables = """
     [devices.panel.buttons.button]
     id = 7
@@ -256,28 +255,22 @@ def test_stack_config_export_bridges_toml_to_runtime_consumers() -> None:
         project = gen.parse_project(config_path)
 
     stack = gen.build_stack_config(project, ["panel"])
-    bridge_flags = stack["bridge"]["devices"]["panel"]["platformioBuildFlags"]
-
-    assert stack["protocol"] == "msgpack"
-    assert "-DCONFIG_MAX_ACTUATORS=1U" in bridge_flags
-    assert "-DCONFIG_MAX_BUTTONS=1U" in bridge_flags
-    assert "-DCONFIG_ARDCOM_SERIAL_BAUD=115200U" in bridge_flags
-    assert "-DCONFIG_MSG_PACK_ARDUINO" in bridge_flags
-    assert "-DCONFIG_MSG_PACK_MQTT" in bridge_flags
-    assert "-DCONFIG_MQTT_QOS_EVENTS=2U" in bridge_flags
-    assert stack["coordinator"]["systemConfig"] == {"devices": [{"name": "Panel"}]}
-    assert stack["coordinator"]["options"]["subscriptionQos"] == {
-        "bridge": 2,
-        "conf": 2,
-        "events": 2,
-        "homieState": 1,
-        "state": 2,
+    assert stack["schema"] == "lsh-core-config/v1"
+    assert stack["wire"] == {
+        "major": 3,
+        "deviceDetails": 1,
+        "actuatorsState": 2,
+        "ping": 5,
     }
-    assert stack["coordinator"]["subscriptions"]["LSH/Panel/events"] == {"qos": 2}
+    assert not {"coordinator", "nodeRed", "bridge", "serviceTopic"} & set(stack)
+    serial = stack["controllers"]["panel"]["serial"]
+    assert serial["codec"] == "msgpack"
+    expected_baud = 115200
+    assert serial["baud"] == expected_baud
     assert stack["controllers"]["panel"]["deviceName"] == "Panel"
     assert stack["controllers"]["panel"]["actuators"] == [{"name": "relay", "id": 1}]
     assert stack["controllers"]["panel"]["buttons"] == [{"name": "button", "id": 7}]
-    assert stack["coordinator"]["unmappedNetworkClicks"] == [
+    assert stack["networkClicks"] == [
         {
             "device": "Panel",
             "buttonId": 7,
@@ -297,10 +290,10 @@ def test_stack_report_is_human_readable() -> None:
 
     report = gen.render_stack_report(project, ["panel"])
 
-    assert "LSH stack export:" in report
+    assert "LSH Core export:" in report
     assert "- panel (Panel): 1 actuators, 1 buttons, 0 indicators" in report
-    assert "bridge flags:" in report
-    assert "exact subscriptions: 5" in report
+    assert "serial:" in report
+    assert "baud" in report
 
 
 def test_public_schema_v2_keeps_simple_profiles_readable() -> None:
@@ -354,7 +347,7 @@ def test_public_schema_v2_keeps_simple_profiles_readable() -> None:
     [devices.panel.buttons.door]
     pin = "A0"
     short = "ceiling"
-    long = { after = "900ms", action = "off", target = "wall" }
+    long = { after = "900ms", action = "off", targets = "wall" }
     super_long = { action = "all_off" }
 
     [devices.panel.indicators.main_led]
@@ -430,8 +423,8 @@ def test_groups_scenes_pulse_and_interlocks_are_static() -> None:
     pulse = "300ms"
     """
     extra_sections = """
-    [devices.panel.groups.main_lights]
-    targets = ["relay_a", "relay_b"]
+    [devices.panel.groups]
+    main_lights = ["relay_a", "relay_b"]
 
     [devices.panel.interlocks.relays]
     actuators = ["relay_a", "relay_b"]
@@ -444,9 +437,9 @@ def test_groups_scenes_pulse_and_interlocks_are_static() -> None:
     [devices.panel.buttons.scene_button]
     id = 1
     pin = "9"
-    short = { group = "main_lights" }
+    short = "main_lights"
     long = { scene = "night", after = "500ms" }
-    super_long = { action = "off", group = "main_lights" }
+    super_long = "main_lights"
     """
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -529,6 +522,7 @@ def test_direct_interlocks_must_be_explicitly_reciprocal() -> None:
                 id = 2
                 pin = "8"
                 """,
+                clickables=DEFAULT_CLICKABLE.replace('"relay"', '"relay_a"'),
             )
         ),
         "use [devices.panel.interlocks] for reciprocal groups or set "
@@ -568,28 +562,6 @@ def test_directed_interlock_allows_intentional_one_way_edges() -> None:
     device = project.devices["panel"]
     assert device.actuators[0].interlock_targets == ["relay_b"]
     assert device.actuators[0].directed_interlock is True
-
-
-def test_device_names_are_valid_mqtt_topic_segments() -> None:
-    """Generator rejects runtime names that would corrupt exported MQTT topics."""
-    for device_name in ("bad/name", "cucina_è"):
-        assert_config_error_contains(
-            f"""
-            schema_version = 2
-            preset = "arduino-generic/json"
-
-            [devices.panel]
-            name = "{device_name}"
-
-            [devices.panel.actuators.relay]
-            pin = "6"
-
-            [devices.panel.buttons.button]
-            pin = "7"
-            short = "relay"
-            """,
-            "must be a single ASCII MQTT topic segment",
-        )
 
 
 def test_include_operand_defines_are_escaped_for_platformio_build_flags() -> None:
@@ -767,8 +739,8 @@ def test_doctor_schema_and_formatter_are_public_tooling() -> None:
 def test_project_schema_suggests_local_resource_names() -> None:
     """Project-specific schemas expose local names as editor enum suggestions."""
     extra_sections = """
-    [devices.panel.groups.room]
-    targets = ["relay"]
+    [devices.panel.groups]
+    room = ["relay"]
 
     [devices.panel.scenes.shutdown]
     off = "room"
@@ -776,7 +748,7 @@ def test_project_schema_suggests_local_resource_names() -> None:
     clickables = """
     [devices.panel.buttons.button]
     pin = "7"
-    short = { group = "room" }
+    short = "room"
     long = { scene = "shutdown", after = "900ms" }
     """
 
@@ -795,8 +767,10 @@ def test_project_schema_suggests_local_resource_names() -> None:
     device_schema = project_schema["properties"]["devices"]["properties"]["panel"]
     button_schema = device_schema["properties"]["buttons"]["properties"]["button"]
     click_object = button_schema["properties"]["short"]["oneOf"][2]
-    assert click_object["properties"]["target"]["enum"] == ["relay"]
-    assert click_object["properties"]["group"]["enum"] == ["room"]
+    assert click_object["properties"]["targets"]["oneOf"][0]["enum"] == [
+        "relay",
+        "room",
+    ]
     assert click_object["properties"]["scene"]["enum"] == ["shutdown"]
 
 
@@ -855,51 +829,6 @@ def test_formatter_compacts_simple_button_actions() -> None:
         assert 'super_long = { action = "all_off" }' in formatted
 
 
-def test_migration_tool_outputs_schema_v2_without_enabling_legacy_parser() -> None:
-    """The explicit migrator converts old syntax, but parse_project stays v2-only."""
-    legacy_toml = """
-    [common]
-    hardware_include = "Arduino.h"
-    debug_serial = "Serial"
-    com_serial = "Serial1"
-
-    [common.defines]
-    CONFIG_MSG_PACK = true
-    CONFIG_USE_FAST_ACTUATORS = true
-
-    [devices.panel]
-    name = "Panel"
-
-    [[devices.panel.actuators]]
-    name = "relay"
-    id = 1
-    pin = "6"
-    default_state = true
-
-    [[devices.panel.clickables]]
-    name = "button"
-    id = 1
-    pin = "7"
-    short = ["relay"]
-    long = { targets = ["relay"], type = "off_only", time = "900ms" }
-    super_long = { network = true, fallback = "do-nothing" }
-    """
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        directory = Path(tmpdir)
-        legacy_path = write_config(directory, legacy_toml)
-        assert_config_error_contains(legacy_toml, "schema_version must be 2")
-        migrated = migrate_file(legacy_path)
-        migrated_path = write_config(directory, migrated)
-        project = gen.parse_project(migrated_path)
-
-    assert "schema_version = 2" in migrated
-    assert "[devices.panel.actuators.relay]" in migrated
-    assert 'action = "off"' in migrated
-    assert 'fallback = "do_nothing"' in migrated
-    assert project.devices["panel"].clickables[0].long.click_type == "OFF_ONLY"
-
-
 def test_minimal_generated_code_matches_golden_snippets() -> None:
     """A small golden file catches accidental static-code shape drift."""
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -939,6 +868,11 @@ def test_minimal_generated_code_matches_golden_snippets() -> None:
     ("toml_text", "expected"),
     [
         (
+            "schema_version = 2.0",
+            "schema_version must be 2",
+        ),
+        ("schema_version = 1", "schema_version must be 2"),
+        (
             """
             schema_version = 2
             preset = "controllino-maxi/fast-msgpack"
@@ -958,9 +892,9 @@ def test_minimal_generated_code_matches_golden_snippets() -> None:
 
             [devices.panel.buttons.button]
             pin = "A0"
-            short = { target = "relay", targets = ["relay"] }
+            short = { scene = "evening", targets = ["relay"] }
             """,
-            "must use only one of target/targets",
+            "scene cannot be combined with targets",
         ),
         (
             """
@@ -1098,7 +1032,7 @@ def test_renders_extreme_static_profiles() -> None:
     id = 17
     pin = "7"
     default = true
-    auto_off_ms = 255
+    auto_off = 255
 
     [devices.panel.actuators.relay_c]
     id = 255
@@ -1111,7 +1045,7 @@ def test_renders_extreme_static_profiles() -> None:
     pin = "9"
     short = false
     long = { network = true, fallback = "do_nothing", after = "401ms" }
-    super_long = { network = true, fallback = "local", time_ms = 1200 }
+    super_long = { network = true, action = "all_off", after = 1200 }
 
     [devices.panel.buttons.button_local]
     id = 2
@@ -1301,11 +1235,11 @@ def test_resource_names_are_independent_across_families() -> None:
                 ProfileParts(
                     clickables=DEFAULT_CLICKABLE.replace(
                         'short = "relay"',
-                        'short = { enabled = false, targets = ["relay"] }',
+                        'short = { targets = ["relay"], after = "1s" }',
                     ),
                 ),
             ),
-            "has targets but is disabled",
+            "short.after is not a supported",
         ),
         (
             minimal_profile(
@@ -1327,7 +1261,7 @@ def test_resource_names_are_independent_across_families() -> None:
                     ),
                 ),
             ),
-            "long clicks need local targets or network=true",
+            "long=true is ambiguous",
         ),
         (
             minimal_profile(
@@ -1391,8 +1325,20 @@ def test_resource_names_are_independent_across_families() -> None:
             minimal_profile(
                 ProfileParts(clickables=DEFAULT_CLICKABLE.replace('"7"', '"6"')),
             ),
-            "devices.panel.clickables.button.pin duplicates "
+            "devices.panel.buttons.button.pin duplicates "
             "devices.panel.actuators.relay.pin",
+        ),
+        (
+            minimal_profile().replace('short = "relay"', "short = false"),
+            "devices.panel.buttons.button has no effective click action",
+        ),
+        (
+            minimal_profile().replace('pin = "7"', 'pin = "7;bad"'),
+            "devices.panel.buttons.button.pin",
+        ),
+        (
+            minimal_profile().replace('short = "relay"', 'short = "typo"'),
+            "devices.panel.buttons.button.short",
         ),
         (
             minimal_profile(
@@ -1436,35 +1382,6 @@ def test_resource_names_are_independent_across_families() -> None:
             "are interlocked and cannot both use default=true",
         ),
         (
-            minimal_profile().replace(
-                'pin = "6"',
-                'pin = "6"\nauto_off = "1s"\nauto_off_ms = 1000',
-                1,
-            ),
-            "cannot define both auto_off and auto_off_ms",
-        ),
-        (
-            minimal_profile().replace(
-                'pin = "6"',
-                'pin = "6"\npulse = "250ms"\npulse_ms = 250',
-                1,
-            ),
-            "cannot define both pulse and pulse_ms",
-        ),
-        (
-            minimal_profile(
-                ProfileParts(
-                    clickables=DEFAULT_CLICKABLE.replace(
-                        'short = "relay"',
-                        'short = "relay"\n'
-                        'long = { targets = ["relay"], time = "1s", '
-                        "time_ms = 1000 }",
-                    ),
-                ),
-            ),
-            "cannot define both time and time_ms",
-        ),
-        (
             minimal_profile(
                 ProfileParts(
                     clickables=DEFAULT_CLICKABLE.replace(
@@ -1496,7 +1413,7 @@ def test_resource_names_are_independent_across_families() -> None:
                     ),
                 ),
             ),
-            "is selective but has no targets",
+            "needs at least one target",
         ),
         (
             minimal_profile(

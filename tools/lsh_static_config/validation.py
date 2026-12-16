@@ -15,6 +15,7 @@ from .constants import (
 from .cpp import header_guard
 from .errors import fail
 from .metrics import count_active_network_clicks
+from .presets import MAXI_PIN_BANKS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable, Iterable, Sequence
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
 
 TConfig = TypeVar("TConfig")
 GENERATED_TOP_LEVEL_HEADER_COUNT = 2
-MQTT_DEVICE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 def validate_unique(
@@ -62,7 +62,7 @@ def _validate_resource_counts(device: DeviceConfig) -> None:
     )
     _validate_resource_count(
         len(device.clickables),
-        f"devices.{device.key}.clickables",
+        f"devices.{device.key}.buttons",
     )
     _validate_resource_count(
         len(device.indicators),
@@ -87,13 +87,13 @@ def _validate_unique_fields(device: DeviceConfig) -> None:
     validate_unique(
         device.clickables,
         "name",
-        f"devices.{device.key}.clickables",
+        f"devices.{device.key}.buttons",
         lambda clickable: clickable.name,
     )
     validate_unique(
         device.clickables,
         "clickable_id",
-        f"devices.{device.key}.clickables",
+        f"devices.{device.key}.buttons",
         lambda clickable: clickable.clickable_id,
     )
     validate_unique(
@@ -110,12 +110,7 @@ def _validate_unique_pins(device: DeviceConfig, *, maxi: bool) -> None:
         {
             **{
                 f"CONTROLLINO_{prefix}{i}": str(base + i)
-                for prefix, base, count in (
-                    ("R", 22, 10),
-                    ("D", 2, 12),
-                    ("A", 54, 10),
-                    ("IN", 18, 2),
-                )
+                for prefix, (base, count) in MAXI_PIN_BANKS.items()
                 for i in range(count)
             },
             "CONTROLLINO_MINUS": "14",
@@ -131,7 +126,7 @@ def _validate_unique_pins(device: DeviceConfig, *, maxi: bool) -> None:
             ((actuator.name, actuator.pin) for actuator in device.actuators),
         ),
         (
-            "clickables",
+            "buttons",
             ((clickable.name, clickable.pin) for clickable in device.clickables),
         ),
         (
@@ -142,6 +137,15 @@ def _validate_unique_pins(device: DeviceConfig, *, maxi: bool) -> None:
     for group_name, entries in resources:
         for resource_name, pin in entries:
             path = f"devices.{device.key}.{group_name}.{resource_name}.pin"
+            if (
+                maxi
+                and pin not in maxi_pins
+                and (alias := re.fullmatch(r"CONTROLLINO_([A-Z]+)\d+", pin))
+                and alias[1] in MAXI_PIN_BANKS
+            ):
+                bank = alias[1]
+                last = MAXI_PIN_BANKS[bank][1] - 1
+                fail(f"{path}: {pin} unavailable on Maxi. Use {bank}0 to {bank}{last}.")
             key = maxi_pins.get(pin, pin)
             with suppress(ValueError):
                 key = str(int(key, 8 if key.startswith("0") and key.isdigit() else 0))
@@ -160,20 +164,6 @@ def validate_target_set(targets: Sequence[str], allowed: set[str], path: str) ->
         if target in seen:
             fail(f"{path} references actuator {target!r} more than once.")
         seen.add(target)
-
-
-def validate_action_steps(
-    steps: Sequence[ActionStep],
-    allowed: set[str],
-    path: str,
-) -> None:
-    """Validate every target inside deterministic generated action steps."""
-    for step_index, step in enumerate(steps):
-        validate_target_set(
-            step.targets,
-            allowed,
-            f"{path}.steps[{step_index}].targets",
-        )
 
 
 def _validate_actuator_options(device: DeviceConfig) -> None:
@@ -236,15 +226,14 @@ def _check_indirect_off(
         if indirect_off[target]:
             protected = sorted(indirect_off[target])
             fail(
-                f"devices.{device.key}.clickables.{clickable.name}.super_long "
+                f"devices.{device.key}.buttons.{clickable.name}.super_long "
                 f"scene may switch off protected {protected} through "
                 f"the interlock of {target!r}."
             )
 
 
 def _validate_clickable_targets(device: DeviceConfig) -> None:
-    """Validate clickable local links and ensure every clickable can fire."""
-    actuator_names = {actuator.name for actuator in device.actuators}
+    """Check timing and protection after resolving the local targets of each action."""
     protected_actuator_names = {
         actuator.name for actuator in device.actuators if actuator.protected
     }
@@ -254,42 +243,12 @@ def _validate_clickable_targets(device: DeviceConfig) -> None:
         for actuator in device.actuators
     }
     for clickable in device.clickables:
-        validate_target_set(
-            clickable.short_targets,
-            actuator_names,
-            f"devices.{device.key}.clickables.{clickable.name}.short",
-        )
-        validate_action_steps(
-            clickable.short_steps,
-            actuator_names,
-            f"devices.{device.key}.clickables.{clickable.name}.short",
-        )
-        validate_target_set(
-            clickable.long.targets,
-            actuator_names,
-            f"devices.{device.key}.clickables.{clickable.name}.long",
-        )
-        validate_action_steps(
-            clickable.long.steps,
-            actuator_names,
-            f"devices.{device.key}.clickables.{clickable.name}.long",
-        )
-        validate_target_set(
-            clickable.super_long.targets,
-            actuator_names,
-            f"devices.{device.key}.clickables.{clickable.name}.super_long",
-        )
-        validate_action_steps(
-            clickable.super_long.steps,
-            actuator_names,
-            f"devices.{device.key}.clickables.{clickable.name}.super_long",
-        )
+        path = f"devices.{device.key}.buttons.{clickable.name}"
         if clickable.super_long.click_type == "SELECTIVE":
             for target in clickable.super_long.targets:
                 if target in protected_actuator_names:
                     fail(
-                        f"devices.{device.key}.clickables.{clickable.name}"
-                        ".super_long targets protected actuator "
+                        f"{path}.super_long targets protected actuator "
                         f"{target!r}; protected actuators cannot be switched "
                         "off by super-long actions."
                     )
@@ -297,10 +256,7 @@ def _validate_clickable_targets(device: DeviceConfig) -> None:
             if step.operation != "ON" and protected_actuator_names.intersection(
                 step.targets
             ):
-                fail(
-                    f"devices.{device.key}.clickables.{clickable.name}.super_long "
-                    "scene may switch off a protected actuator."
-                )
+                fail(f"{path}.super_long scene may switch off a protected actuator.")
             if step.operation in {"ON", "TOGGLE"}:
                 _check_indirect_off(device, clickable, step, indirect_off)
         _validate_click_timing(device, clickable)
@@ -310,8 +266,8 @@ def _validate_clickable_targets(device: DeviceConfig) -> None:
             and not _has_effective_super_long_action(device, clickable)
         ):
             fail(
-                f"devices.{device.key}.clickables.{clickable.name} has no "
-                "effective click action."
+                f"{path} has no effective click action. "
+                "Assign a short, long or super_long action to this button."
             )
 
 
@@ -488,13 +444,10 @@ def _validate_connection_timeout(project: ProjectConfig, device: DeviceConfig) -
 
 
 def _validate_device_name(device: DeviceConfig) -> None:
-    """Validate runtime device names before they become MQTT topic segments."""
+    """Only enforce the local string and wire limits. The launcher checks Homie IDs."""
     path = f"devices.{device.key}.name"
-    if MQTT_DEVICE_NAME_RE.fullmatch(device.device_name) is None:
-        fail(
-            f"{path} must be a single ASCII MQTT topic segment using only "
-            "letters, digits, '_' or '-'."
-        )
+    if not device.device_name.isprintable():
+        fail(f"{path} must contain printable characters only.")
     name_bytes = len(device.device_name.encode("utf-8"))
     if name_bytes > UINT8_MAX:
         fail(f"{path} must be at most {UINT8_MAX} UTF-8 bytes.")
@@ -555,6 +508,6 @@ def _validate_click_timing(device: DeviceConfig, clickable: ClickableConfig) -> 
     super_long_ms = _effective_click_time_ms(clickable, "super_long")
     if super_long_ms <= long_ms:
         fail(
-            f"devices.{device.key}.clickables.{clickable.name}.super_long "
+            f"devices.{device.key}.buttons.{clickable.name}.super_long "
             "must be greater than the long-click threshold."
         )

@@ -42,11 +42,9 @@ protected = true
 [devices.kitchen.interlocks.blind]
 actuators = ["blind_up", "blind_down"]
 
-[devices.kitchen.groups.main_lights]
-targets = ["ceiling", "worktop", "ambient"]
-
-[devices.kitchen.groups.blind_motor]
-targets = ["blind_up", "blind_down"]
+[devices.kitchen.groups]
+main_lights = ["ceiling", "worktop", "ambient"]
+blind_motor = ["blind_up", "blind_down"]
 
 [devices.kitchen.scenes.cooking]
 off = "ambient"
@@ -58,12 +56,12 @@ off = ["main_lights", "blind_motor"]
 [devices.kitchen.buttons.door]
 pin = "A0"
 short = "ceiling"
-long = { after = "900ms", action = "off", group = "main_lights" }
+long = { after = "900ms", action = "off", targets = "main_lights" }
 super_long = { action = "all_off" }
 
 [devices.kitchen.buttons.worktop]
 pin = "A1"
-short = { group = "main_lights" }
+short = "main_lights"
 long = { scene = "cooking" }
 super_long = { scene = "shutdown" }
 
@@ -75,12 +73,12 @@ long = { network = true, fallback = "do_nothing" }
 [devices.kitchen.buttons.blind_up]
 pin = "A3"
 short = "blind_up"
-long = { action = "off", group = "blind_motor" }
+long = { action = "off", targets = "blind_motor" }
 
 [devices.kitchen.buttons.blind_down]
 pin = "A4"
 short = "blind_down"
-long = { action = "off", group = "blind_motor" }
+long = { action = "off", targets = "blind_motor" }
 
 [devices.kitchen.indicators.ceiling_led]
 pin = "D0"

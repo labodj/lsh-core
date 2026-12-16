@@ -43,7 +43,6 @@ ignore = [
 [tool.mypy]
 files = [
   "tools/generate_lsh_static_config.py",
-  "tools/migrate_lsh_config.py",
   "tools/lsh_static_config",
   "tools/platformio_lsh_static_config.py",
 ]

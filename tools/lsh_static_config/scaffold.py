@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .constants import IDENTIFIER_RE
 from .errors import fail
+from .formatter import _quote as _toml_string
 from .json_schema import default_vscode_schema_path, write_schema_for_project
 from .parser import parse_project_table
-from .presets import PRESETS
+from .presets import MAXI_PIN_BANKS, PRESETS
 from .validation import validate_output_paths
 
 if TYPE_CHECKING:
@@ -97,13 +97,15 @@ def _validate_options(options: ScaffoldOptions) -> None:
         choices = ", ".join(sorted(PRESETS))
         fail(f"--preset must be one of: {choices}.")
     _validate_identifier(options.device_key, "--device-key")
-    for field_name, value in (
-        ("--relays", options.relays),
-        ("--buttons", options.buttons),
-        ("--indicators", options.indicators),
+    maxi = options.preset.startswith("controllino-maxi/")
+    for field_name, value, bank in (
+        ("--relays", options.relays, "R"),
+        ("--buttons", options.buttons, "A"),
+        ("--indicators", options.indicators, "D"),
     ):
-        if isinstance(value, bool) or value < 0 or value > MAX_SCAFFOLD_RESOURCES:
-            fail(f"{field_name} must be between 0 and {MAX_SCAFFOLD_RESOURCES}.")
+        limit = MAXI_PIN_BANKS[bank][1] if maxi else MAX_SCAFFOLD_RESOURCES
+        if isinstance(value, bool) or value < 0 or value > limit:
+            fail(f"{field_name} must be between 0 and {limit} for {options.preset}.")
     if not options.relays and (options.buttons or options.indicators):
         fail("Starter buttons and indicators require at least one relay.")
 
@@ -141,8 +143,8 @@ def _append_groups(
     lines.extend(
         [
             "",
-            f"[devices.{options.device_key}.groups.all_relays]",
-            f"targets = {_toml_array(relay_names)}",
+            f"[devices.{options.device_key}.groups]",
+            f"all_relays = {_toml_array(relay_names)}",
         ]
     )
 
@@ -165,7 +167,7 @@ def _append_buttons(
         target = relay_names[index % len(relay_names)]
         lines.append(f"short = {_toml_string(target)}")
         if index == 0 and len(relay_names) > 1:
-            lines.append('long = { action = "off", group = "all_relays" }')
+            lines.append('long = { action = "off", targets = "all_relays" }')
 
 
 def _append_indicators(
@@ -208,11 +210,6 @@ def _indicator_pin(preset: str, index: int) -> str:
     if preset.startswith("controllino-"):
         return f"D{index}"
     return str(13 - index)
-
-
-def _toml_string(value: str) -> str:
-    """Render a TOML basic string."""
-    return json.dumps(value)
 
 
 def _toml_array(values: list[str]) -> str:

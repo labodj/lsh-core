@@ -32,11 +32,22 @@ EOF
 
 platformio run -d "$smoke_dir" -e uno_release
 test -f "$smoke_dir/include/lsh_user_config.hpp"
-mkdir -p "$starter/src"
-cp examples/avr-board-matrix/src/main.cpp "$starter/src/"
-awk '/^```ini$/{copy=1;next} copy && /^```$/{exit} copy' docs/static-toml-config.md |
-  sed "s|labodj/lsh-core @ [^ ]*|file://$package_path|" > "$starter/platformio.ini"
-platformio pkg install -d "$starter"
+# Start from the published example, with just the library source redirected to
+# the candidate package. Moving one switch must change the program, never its IDs.
+tar -xzf "$package_path" -C "$starter" --strip-components=2 examples/one-button
+sed "s|labodj/lsh-core @ [^ ]*|file://$package_path|" "$starter/platformio.ini" > "$starter/local.ini"
+mv "$starter/local.ini" "$starter/platformio.ini"
+platformio run -d "$starter"
+hex="$starter/.pio/build/kitchen_release/firmware.hex"
+cp "$hex" "$starter/first.hex"
+cp "$starter/lsh_devices.lock.toml" "$starter/first.lock"
+sed 's/^short = "ceiling"$/short = "desk"/' "$starter/lsh_devices.toml" > "$starter/moved.toml"
+mv "$starter/moved.toml" "$starter/lsh_devices.toml"
+platformio run -d "$starter"
+cmp "$starter/first.lock" "$starter/lsh_devices.lock.toml"
+if cmp -s "$starter/first.hex" "$hex"; then
+  echo "Changing the relay did not change the firmware" >&2
+  exit 1
+fi
 python3 "$starter/.pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py" \
-  --init-config "$starter/lsh_devices.toml" --device-key kitchen
-platformio run -d "$starter" -e kitchen_release
+  --init-config "$starter/scaffold.toml" --device-key kitchen

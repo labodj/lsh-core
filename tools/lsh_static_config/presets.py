@@ -6,6 +6,9 @@ from dataclasses import dataclass
 
 from .errors import fail
 
+# First Arduino pin and number of addressable pins for each Controllino Maxi bank.
+MAXI_PIN_BANKS = {"R": (22, 10), "D": (2, 12), "A": (54, 10), "IN": (18, 2)}
+
 
 @dataclass(frozen=True)
 class Preset:

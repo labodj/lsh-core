@@ -39,8 +39,8 @@ id = 3
 pin = "6"
 pulse = "300ms"
 
-[devices.mega2560_fast.groups.room]
-targets = ["relay", "relay_b"]
+[devices.mega2560_fast.groups]
+room = ["relay", "relay_b"]
 
 [devices.mega2560_fast.interlocks.relays]
 actuators = ["relay", "relay_b"]
@@ -54,7 +54,7 @@ id = 1
 pin = "2"
 short = "relay"
 long = { scene = "entry" }
-super_long = { action = "off", group = "room" }
+super_long = { action = "off", targets = "room" }
 
 [devices.mega2560_fast.indicators.led]
 pin = "13"

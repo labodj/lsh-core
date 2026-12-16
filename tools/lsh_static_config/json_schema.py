@@ -6,7 +6,16 @@ import json
 import tomllib
 from typing import TYPE_CHECKING, cast
 
-from .constants import DURATION_UNIT, MAX_AUTO_OFF_MS, UINT8_MAX, UINT32_MAX
+from .constants import (
+    DURATION_UNIT,
+    LONG_CLICK_TYPES,
+    MAX_AUTO_OFF_MS,
+    NETWORK_FALLBACKS,
+    SUPER_LONG_CLICK_TYPES,
+    UINT8_MAX,
+    UINT16_MAX,
+    UINT32_MAX,
+)
 from .errors import fail
 from .parser import parse_project
 from .presets import PRESETS
@@ -159,7 +168,7 @@ def _target_name_schema(values: tuple[str, ...] | None) -> JsonObject:
     """Return a single target-name schema, optionally specialized as an enum."""
     if values is None:
         return {"type": "string", "minLength": 1}
-    return {"enum": sorted(values)}
+    return {"enum": sorted(values)} if values else {"not": {}}
 
 
 def _target_value_schema(values: tuple[str, ...] | None = None) -> JsonObject:
@@ -186,140 +195,79 @@ def _target_item_schema(target_value: JsonObject) -> JsonObject:
 
 def _click_action_schema(
     target_value: JsonObject,
-    group_value: JsonObject | None = None,
     scene_names: tuple[str, ...] | None = None,
 ) -> JsonObject:
-    """Return the click-action schema, specializing aliases when available."""
-    positive_duration = _positive_duration_schema()
-    target_name = _target_item_schema(target_value)
-    resolved_group_value = group_value if group_value is not None else target_value
-    group_name = _target_item_schema(resolved_group_value)
-    scene_name = _target_name_schema(scene_names)
-    selectors = ("target", "targets", "group", "groups")
-    local = [{"required": [key]} for key in (*selectors, "scene")]
-    common = {
-        "enabled": {"type": "boolean"},
-        "target": target_name,
-        "targets": target_value,
-        "group": group_name,
-        "groups": resolved_group_value,
-        "scene": scene_name,
-    }
-    timed = {
-        "after": positive_duration,
-        "time": positive_duration,
-        "time_ms": {"type": "integer", "minimum": 1, "maximum": 65535},
-        "network": {"type": "boolean"},
-        "fallback": {"enum": ["local", "do_nothing", "none"]},
-    }
-    network = {"required": ["network"], "properties": {"network": {"const": True}}}
-    disabled = {"required": ["enabled"], "properties": {"enabled": {"const": False}}}
-    actions = {
-        "short": ["toggle", "normal"],
-        "long": ["toggle", "on", "off"],
-        "super_long": ["off", "all_off"],
-    }
+    """Offer the same relay/group names and explicit fallback choices as the parser."""
     result: JsonObject = {}
-    for kind, operations in actions.items():
-        properties = {
-            **common,
-            **(timed if kind != "short" else {}),
-            "action": {"enum": operations},
+    local: JsonObject = {
+        "targets": target_value,
+        "scene": _target_name_schema(scene_names),
+    }
+    for kind, operations in (
+        ("short", {}),
+        ("long", LONG_CLICK_TYPES),
+        ("super_long", SUPER_LONG_CLICK_TYPES),
+    ):
+        properties = dict(local)
+        choices: list[JsonObject] = [
+            {"required": ["targets"]},
+            {"required": ["scene"]},
+        ]
+        form: JsonObject = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": properties,
+            "oneOf": choices,
         }
-        conflicts = [
-            ("target", "targets"),
-            ("group", "groups"),
-            *(("scene", k) for k in (*selectors, "action")),
-        ]
-        if kind != "short":
-            conflicts.extend(
-                [("after", "time"), ("after", "time_ms"), ("time", "time_ms")]
+        if operations:
+            properties.update(
+                {
+                    "after": _bounded_duration_schema(
+                        allow_zero=False, maximum=UINT16_MAX
+                    ),
+                    "action": {"enum": list(operations)},
+                    "network": {"type": "boolean"},
+                    "fallback": {"enum": list(NETWORK_FALLBACKS)},
+                }
             )
-        rules: list[JsonObject] = [
-            {"not": {"required": list(pair)}} for pair in conflicts
-        ]
-        rules.append(
-            {
-                "if": disabled,
-                "then": {
-                    "not": {
-                        "anyOf": [
-                            *local,
-                            network,
-                            *(
-                                {"required": [key]}
-                                for key in ("after", "time", "time_ms")
-                            ),
-                        ]
-                    }
-                },
+            # A local operation makes no sense with a scene or a network-only click.
+            form["dependentSchemas"] = {
+                "action": {
+                    "not": {"required": ["scene"]},
+                    "properties": {"fallback": {"const": "local"}},
+                }
             }
-        )
+            form["if"] = {"required": ["fallback"]}
+            form["then"] = {
+                "required": ["network"],
+                "properties": {"network": {"const": True}},
+            }
+            choices.append(
+                {
+                    "required": ["fallback"],
+                    "properties": {"fallback": {"const": "do_nothing"}},
+                }
+            )
         compact = target_value
         if kind == "super_long":
-            rules.append(
-                {
-                    "if": {
-                        "required": ["action"],
-                        "properties": {"action": {"const": "all_off"}},
-                    },
-                    "then": {"not": {"anyOf": local}},
-                }
+            choices.append(
+                {"required": ["action"], "properties": {"action": {"const": "all_off"}}}
             )
-            rules.append(
-                {
-                    "if": {
-                        "required": ["action"],
-                        "properties": {"action": {"const": "off"}},
-                    },
-                    "then": {"anyOf": [*local, network, disabled]},
-                }
-            )
-            keywords = ("all_off", "off", "disabled", "none")
-            known = target_name.get("enum")
-            if isinstance(known, list):
-                reserved = {name.lower() for name in known}.intersection(keywords)
-                names = [name for name in known if name.lower() not in reserved]
-                words = [
-                    "".join(
-                        f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in word
-                    )
-                    for word in keywords
-                    if word not in reserved
-                ]
+            # A relay named all_off requires an explicit targets field, or a list.
+            allowed = _target_item_schema(target_value).get("enum")
+            if isinstance(allowed, list):
+                names = set(allowed)
+                if "all_off" in names:
+                    names.remove("all_off")
+                else:
+                    names.add("all_off")
                 compact = {
-                    "anyOf": [
+                    "oneOf": [
                         _target_name_schema(tuple(names)),
-                        *(
-                            [
-                                {
-                                    "type": "string",
-                                    "pattern": "^(?:" + "|".join(words) + ")$",
-                                }
-                            ]
-                            if words
-                            else []
-                        ),
                         cast("list[object]", target_value["oneOf"])[1],
                     ]
                 }
-
-        else:
-            rules.append(
-                {"anyOf": [*local, disabled, *([network] if kind == "long" else [])]}
-            )
-        result[kind] = {
-            "oneOf": [
-                {"type": "boolean"} if kind == "super_long" else {"const": False},
-                compact,
-                {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "properties": properties,
-                    "allOf": rules,
-                },
-            ]
-        }
+        result[kind] = {"oneOf": [{"const": False}, compact, form]}
     return result
 
 
@@ -349,7 +297,6 @@ def _project_device_schema(device: TomlTable) -> JsonObject:
     group_names = _resource_names(device.get("groups"), tables_only=False)
     scene_names = _resource_names(device.get("scenes"), tables_only=True)
     actuator_value = _target_value_schema(actuator_names)
-    group_value = _target_value_schema(group_names)
     scene_target_value = _target_value_schema(
         tuple(sorted(actuator_names + group_names))
     )
@@ -357,8 +304,7 @@ def _project_device_schema(device: TomlTable) -> JsonObject:
         actuator_value=actuator_value,
         scene_target_value=scene_target_value,
         click_action=_click_action_schema(
-            actuator_value,
-            group_value=group_value,
+            scene_target_value,
             scene_names=scene_names,
         ),
         resource_names={
@@ -406,7 +352,7 @@ def _device_schema(
     resource_names: dict[str, tuple[str, ...]] | None,
 ) -> JsonObject:
     """Return the device-resource schema."""
-    positive_duration = _positive_duration_schema()
+    positive_duration = _bounded_duration_schema(allow_zero=False, maximum=UINT16_MAX)
     names = resource_names or {}
     return {
         "type": "object",
@@ -416,7 +362,8 @@ def _device_schema(
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 255,
-                "pattern": r"^[A-Za-z0-9_-]+$",
+                "description": "Printable controller name, up to 255 UTF-8 bytes.",
+                "pattern": r"^[^\x00-\x1f\x7f-\x9f]+$",
             },
             "build_macro": {"type": "string", "pattern": r"^[A-Za-z_][A-Za-z0-9_]*$"},
             "hardware_include": {"type": "string", "minLength": 1},
@@ -431,20 +378,13 @@ def _device_schema(
             "timing": _timing_schema(),
             "serial": _serial_schema(),
             "advanced": _advanced_schema(),
-            "actuators": {
-                "type": "object",
-                "additionalProperties": _actuator_schema(
-                    positive_duration,
-                    actuator_value,
-                ),
-                "properties": dict.fromkeys(
-                    names.get("actuators", ()),
-                    _actuator_schema(positive_duration, actuator_value),
-                ),
-            },
+            "actuators": _named_resource_map(
+                names.get("actuators"),
+                _actuator_schema(positive_duration, actuator_value),
+            ),
             "groups": _named_resource_map(
                 names.get("groups"),
-                _group_schema(actuator_value),
+                actuator_value,
             ),
             "interlocks": _named_resource_map(
                 names.get("interlocks"),
@@ -618,33 +558,10 @@ def _actuator_schema(positive_duration: object, target_value: JsonObject) -> Jso
             "auto_off": _bounded_duration_schema(
                 allow_zero=False, maximum=MAX_AUTO_OFF_MS
             ),
-            "auto_off_ms": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": MAX_AUTO_OFF_MS,
-            },
             "pulse": positive_duration,
-            "pulse_ms": {"type": "integer", "minimum": 1, "maximum": 65535},
             "interlock": target_value,
             "directed_interlock": {"type": "boolean"},
         },
-    }
-
-
-def _group_schema(target_value: JsonObject) -> JsonObject:
-    """Return the local actuator-group schema."""
-    return {
-        "oneOf": [
-            target_value,
-            {
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {
-                    "target": _target_item_schema(target_value),
-                    "targets": target_value,
-                },
-            },
-        ]
     }
 
 

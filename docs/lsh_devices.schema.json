@@ -77,11 +77,6 @@
                     }
                   ]
                 },
-                "auto_off_ms": {
-                  "maximum": 2147483647,
-                  "minimum": 1,
-                  "type": "integer"
-                },
                 "default": {
                   "type": "boolean"
                 },
@@ -118,6 +113,8 @@
                   "type": "boolean"
                 },
                 "pulse": {
+                  "description": "Maximum duration: 65535 ms.",
+                  "maximum": 65535,
                   "oneOf": [
                     {
                       "minimum": 1,
@@ -128,11 +125,6 @@
                       "type": "string"
                     }
                   ]
-                },
-                "pulse_ms": {
-                  "maximum": 65535,
-                  "minimum": 1,
-                  "type": "integer"
                 }
               },
               "required": [
@@ -140,7 +132,6 @@
               ],
               "type": "object"
             },
-            "properties": {},
             "type": "object"
           },
           "advanced": {
@@ -212,202 +203,44 @@
                     },
                     {
                       "additionalProperties": false,
-                      "allOf": [
-                        {
+                      "dependentSchemas": {
+                        "action": {
                           "not": {
                             "required": [
-                              "target",
-                              "targets"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "group",
-                              "groups"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "target"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "targets"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "group"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "groups"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "action"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "after",
-                              "time"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "after",
-                              "time_ms"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "time",
-                              "time_ms"
-                            ]
-                          }
-                        },
-                        {
-                          "if": {
-                            "properties": {
-                              "enabled": {
-                                "const": false
-                              }
-                            },
-                            "required": [
-                              "enabled"
+                              "scene"
                             ]
                           },
-                          "then": {
-                            "not": {
-                              "anyOf": [
-                                {
-                                  "required": [
-                                    "target"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "targets"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "group"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "groups"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "scene"
-                                  ]
-                                },
-                                {
-                                  "properties": {
-                                    "network": {
-                                      "const": true
-                                    }
-                                  },
-                                  "required": [
-                                    "network"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "after"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "time"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "time_ms"
-                                  ]
-                                }
-                              ]
+                          "properties": {
+                            "fallback": {
+                              "const": "local"
                             }
                           }
+                        }
+                      },
+                      "if": {
+                        "required": [
+                          "fallback"
+                        ]
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "targets"
+                          ]
                         },
                         {
-                          "anyOf": [
-                            {
-                              "required": [
-                                "target"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "targets"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "group"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "groups"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "scene"
-                              ]
-                            },
-                            {
-                              "properties": {
-                                "enabled": {
-                                  "const": false
-                                }
-                              },
-                              "required": [
-                                "enabled"
-                              ]
-                            },
-                            {
-                              "properties": {
-                                "network": {
-                                  "const": true
-                                }
-                              },
-                              "required": [
-                                "network"
-                              ]
+                          "required": [
+                            "scene"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "fallback": {
+                              "const": "do_nothing"
                             }
+                          },
+                          "required": [
+                            "fallback"
                           ]
                         }
                       ],
@@ -420,6 +253,8 @@
                           ]
                         },
                         "after": {
+                          "description": "Maximum duration: 65535 ms.",
+                          "maximum": 65535,
                           "oneOf": [
                             {
                               "minimum": 1,
@@ -431,45 +266,16 @@
                             }
                           ]
                         },
-                        "enabled": {
-                          "type": "boolean"
-                        },
                         "fallback": {
                           "enum": [
                             "local",
-                            "do_nothing",
-                            "none"
-                          ]
-                        },
-                        "group": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "groups": {
-                          "oneOf": [
-                            {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            {
-                              "items": {
-                                "minLength": 1,
-                                "type": "string"
-                              },
-                              "minItems": 1,
-                              "type": "array",
-                              "uniqueItems": true
-                            }
+                            "do_nothing"
                           ]
                         },
                         "network": {
                           "type": "boolean"
                         },
                         "scene": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "target": {
                           "minLength": 1,
                           "type": "string"
                         },
@@ -489,24 +295,17 @@
                               "uniqueItems": true
                             }
                           ]
-                        },
-                        "time": {
-                          "oneOf": [
-                            {
-                              "minimum": 1,
-                              "type": "integer"
-                            },
-                            {
-                              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                              "type": "string"
-                            }
-                          ]
-                        },
-                        "time_ms": {
-                          "maximum": 65535,
-                          "minimum": 1,
-                          "type": "integer"
                         }
+                      },
+                      "then": {
+                        "properties": {
+                          "network": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "network"
+                        ]
                       },
                       "type": "object"
                     }
@@ -540,207 +339,20 @@
                     },
                     {
                       "additionalProperties": false,
-                      "allOf": [
+                      "oneOf": [
                         {
-                          "not": {
-                            "required": [
-                              "target",
-                              "targets"
-                            ]
-                          }
+                          "required": [
+                            "targets"
+                          ]
                         },
                         {
-                          "not": {
-                            "required": [
-                              "group",
-                              "groups"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "target"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "targets"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "group"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "groups"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "action"
-                            ]
-                          }
-                        },
-                        {
-                          "if": {
-                            "properties": {
-                              "enabled": {
-                                "const": false
-                              }
-                            },
-                            "required": [
-                              "enabled"
-                            ]
-                          },
-                          "then": {
-                            "not": {
-                              "anyOf": [
-                                {
-                                  "required": [
-                                    "target"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "targets"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "group"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "groups"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "scene"
-                                  ]
-                                },
-                                {
-                                  "properties": {
-                                    "network": {
-                                      "const": true
-                                    }
-                                  },
-                                  "required": [
-                                    "network"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "after"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "time"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "time_ms"
-                                  ]
-                                }
-                              ]
-                            }
-                          }
-                        },
-                        {
-                          "anyOf": [
-                            {
-                              "required": [
-                                "target"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "targets"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "group"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "groups"
-                              ]
-                            },
-                            {
-                              "required": [
-                                "scene"
-                              ]
-                            },
-                            {
-                              "properties": {
-                                "enabled": {
-                                  "const": false
-                                }
-                              },
-                              "required": [
-                                "enabled"
-                              ]
-                            }
+                          "required": [
+                            "scene"
                           ]
                         }
                       ],
                       "properties": {
-                        "action": {
-                          "enum": [
-                            "toggle",
-                            "normal"
-                          ]
-                        },
-                        "enabled": {
-                          "type": "boolean"
-                        },
-                        "group": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "groups": {
-                          "oneOf": [
-                            {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            {
-                              "items": {
-                                "minLength": 1,
-                                "type": "string"
-                              },
-                              "minItems": 1,
-                              "type": "array",
-                              "uniqueItems": true
-                            }
-                          ]
-                        },
                         "scene": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "target": {
                           "minLength": 1,
                           "type": "string"
                         },
@@ -769,7 +381,7 @@
                 "super_long": {
                   "oneOf": [
                     {
-                      "type": "boolean"
+                      "const": false
                     },
                     {
                       "oneOf": [
@@ -790,268 +402,67 @@
                     },
                     {
                       "additionalProperties": false,
-                      "allOf": [
-                        {
+                      "dependentSchemas": {
+                        "action": {
                           "not": {
                             "required": [
-                              "target",
-                              "targets"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "group",
-                              "groups"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "target"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "targets"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "group"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "groups"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "scene",
-                              "action"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "after",
-                              "time"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "after",
-                              "time_ms"
-                            ]
-                          }
-                        },
-                        {
-                          "not": {
-                            "required": [
-                              "time",
-                              "time_ms"
-                            ]
-                          }
-                        },
-                        {
-                          "if": {
-                            "properties": {
-                              "enabled": {
-                                "const": false
-                              }
-                            },
-                            "required": [
-                              "enabled"
+                              "scene"
                             ]
                           },
-                          "then": {
-                            "not": {
-                              "anyOf": [
-                                {
-                                  "required": [
-                                    "target"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "targets"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "group"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "groups"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "scene"
-                                  ]
-                                },
-                                {
-                                  "properties": {
-                                    "network": {
-                                      "const": true
-                                    }
-                                  },
-                                  "required": [
-                                    "network"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "after"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "time"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "time_ms"
-                                  ]
-                                }
-                              ]
+                          "properties": {
+                            "fallback": {
+                              "const": "local"
                             }
                           }
+                        }
+                      },
+                      "if": {
+                        "required": [
+                          "fallback"
+                        ]
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "targets"
+                          ]
                         },
                         {
-                          "if": {
-                            "properties": {
-                              "action": {
-                                "const": "all_off"
-                              }
-                            },
-                            "required": [
-                              "action"
-                            ]
-                          },
-                          "then": {
-                            "not": {
-                              "anyOf": [
-                                {
-                                  "required": [
-                                    "target"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "targets"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "group"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "groups"
-                                  ]
-                                },
-                                {
-                                  "required": [
-                                    "scene"
-                                  ]
-                                }
-                              ]
+                          "required": [
+                            "scene"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "fallback": {
+                              "const": "do_nothing"
                             }
-                          }
+                          },
+                          "required": [
+                            "fallback"
+                          ]
                         },
                         {
-                          "if": {
-                            "properties": {
-                              "action": {
-                                "const": "off"
-                              }
-                            },
-                            "required": [
-                              "action"
-                            ]
+                          "properties": {
+                            "action": {
+                              "const": "all_off"
+                            }
                           },
-                          "then": {
-                            "anyOf": [
-                              {
-                                "required": [
-                                  "target"
-                                ]
-                              },
-                              {
-                                "required": [
-                                  "targets"
-                                ]
-                              },
-                              {
-                                "required": [
-                                  "group"
-                                ]
-                              },
-                              {
-                                "required": [
-                                  "groups"
-                                ]
-                              },
-                              {
-                                "required": [
-                                  "scene"
-                                ]
-                              },
-                              {
-                                "properties": {
-                                  "network": {
-                                    "const": true
-                                  }
-                                },
-                                "required": [
-                                  "network"
-                                ]
-                              },
-                              {
-                                "properties": {
-                                  "enabled": {
-                                    "const": false
-                                  }
-                                },
-                                "required": [
-                                  "enabled"
-                                ]
-                              }
-                            ]
-                          }
+                          "required": [
+                            "action"
+                          ]
                         }
                       ],
                       "properties": {
                         "action": {
                           "enum": [
-                            "off",
-                            "all_off"
+                            "all_off",
+                            "off"
                           ]
                         },
                         "after": {
+                          "description": "Maximum duration: 65535 ms.",
+                          "maximum": 65535,
                           "oneOf": [
                             {
                               "minimum": 1,
@@ -1063,45 +474,16 @@
                             }
                           ]
                         },
-                        "enabled": {
-                          "type": "boolean"
-                        },
                         "fallback": {
                           "enum": [
                             "local",
-                            "do_nothing",
-                            "none"
-                          ]
-                        },
-                        "group": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "groups": {
-                          "oneOf": [
-                            {
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            {
-                              "items": {
-                                "minLength": 1,
-                                "type": "string"
-                              },
-                              "minItems": 1,
-                              "type": "array",
-                              "uniqueItems": true
-                            }
+                            "do_nothing"
                           ]
                         },
                         "network": {
                           "type": "boolean"
                         },
                         "scene": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "target": {
                           "minLength": 1,
                           "type": "string"
                         },
@@ -1121,24 +503,17 @@
                               "uniqueItems": true
                             }
                           ]
-                        },
-                        "time": {
-                          "oneOf": [
-                            {
-                              "minimum": 1,
-                              "type": "integer"
-                            },
-                            {
-                              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                              "type": "string"
-                            }
-                          ]
-                        },
-                        "time_ms": {
-                          "maximum": 65535,
-                          "minimum": 1,
-                          "type": "integer"
                         }
+                      },
+                      "then": {
+                        "properties": {
+                          "network": {
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "network"
+                        ]
                       },
                       "type": "object"
                     }
@@ -1225,48 +600,17 @@
             "additionalProperties": {
               "oneOf": [
                 {
-                  "oneOf": [
-                    {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    {
-                      "items": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "minItems": 1,
-                      "type": "array",
-                      "uniqueItems": true
-                    }
-                  ]
+                  "minLength": 1,
+                  "type": "string"
                 },
                 {
-                  "additionalProperties": false,
-                  "properties": {
-                    "target": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "targets": {
-                      "oneOf": [
-                        {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "minItems": 1,
-                          "type": "array",
-                          "uniqueItems": true
-                        }
-                      ]
-                    }
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
                   },
-                  "type": "object"
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
                 }
               ]
             },
@@ -1403,9 +747,10 @@
             "type": "object"
           },
           "name": {
+            "description": "Printable controller name, up to 255 UTF-8 bytes.",
             "maxLength": 255,
             "minLength": 1,
-            "pattern": "^[A-Za-z0-9_-]+$",
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
             "type": "string"
           },
           "scenes": {

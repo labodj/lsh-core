@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from .doctor import diagnose_project, render_diagnostics
+from .doctor import diagnose_project, render_diagnostics, render_wiring
 from .emitter import generate
 from .errors import ConfigError, fail
 from .formatter import format_config_file
@@ -38,30 +40,31 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         action="append",
         help="device key to generate; defaults to all devices",
     )
-    parser.add_argument(
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument(
         "--check", action="store_true", help="fail if generated headers are stale"
     )
-    parser.add_argument(
+    action.add_argument(
         "--list-devices",
         action="store_true",
         help="print configured device keys and exit",
     )
-    parser.add_argument(
+    action.add_argument(
         "--print-platformio-defines",
         metavar="DEVICE",
         help="print CPP defines for one device",
     )
-    parser.add_argument(
+    action.add_argument(
         "--print-json-schema",
         action="store_true",
         help="print the schema v2 JSON Schema and exit",
     )
-    parser.add_argument(
+    action.add_argument(
         "--print-project-json-schema",
         action="store_true",
         help="print a JSON Schema specialized with names from this config",
     )
-    parser.add_argument(
+    action.add_argument(
         "--write-vscode-schema",
         nargs="?",
         const=True,
@@ -71,7 +74,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
             "<config-dir>/.vscode/lsh_devices.schema.json"
         ),
     )
-    parser.add_argument(
+    action.add_argument(
         "--init-config",
         metavar="PATH",
         type=Path,
@@ -120,27 +123,37 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         action="store_true",
         help="skip .vscode schema creation during --init-config",
     )
-    parser.add_argument(
+    action.add_argument(
         "--doctor",
         action="store_true",
         help="print non-fatal configuration advice and exit",
     )
-    parser.add_argument(
+    action.add_argument(
+        "--doctor-json",
+        action="store_true",
+        help="return the same diagnostic levels, paths and messages as JSON",
+    )
+    action.add_argument(
+        "--explain",
+        action="store_true",
+        help="show button actions, fallback behavior and pins without writing files",
+    )
+    action.add_argument(
         "--print-stack-config",
         action="store_true",
-        help="print bridge/coordinator/Node-RED stack config JSON and exit",
+        help="print controller facts for the LSH launcher as JSON and exit",
     )
-    parser.add_argument(
+    action.add_argument(
         "--print-stack-report",
         action="store_true",
-        help="print a human-readable stack footprint and integration report",
+        help="print controller resources, serial settings and network clicks",
     )
-    parser.add_argument(
+    action.add_argument(
         "--format-config",
         action="store_true",
         help="rewrite the TOML file in canonical schema v2 order",
     )
-    parser.add_argument(
+    action.add_argument(
         "--check-format",
         action="store_true",
         help="fail if the TOML file is not in canonical schema v2 order",
@@ -254,17 +267,24 @@ def _dispatch_project_command(
         return _list_devices(project)
     if args.print_platformio_defines:
         return _print_platformio_defines(project, args.print_platformio_defines)
-    if args.doctor:
-        sys.stdout.write(render_diagnostics(diagnose_project(project)))
+    if args.doctor or args.doctor_json:
+        findings = diagnose_project(project)
+        if args.doctor_json:
+            sys.stdout.write(json.dumps([asdict(item) for item in findings]) + "\n")
+        else:
+            sys.stdout.write(render_diagnostics(findings))
         return 0
     selected = _selected_devices(project, args.device)
-    if args.print_stack_config:
+    if args.explain:
+        for key in selected:
+            sys.stdout.write(render_wiring(project.devices[key]))
+    elif args.print_stack_config:
         sys.stdout.write(render_stack_config_json(project, selected))
-        return 0
-    if args.print_stack_report:
+    elif args.print_stack_report:
         sys.stdout.write(render_stack_report(project, selected))
-        return 0
-    return generate(project, selected, check=args.check)
+    else:
+        return generate(project, selected, check=args.check)
+    return 0
 
 
 def _print_platformio_defines(project: ProjectConfig, requested_device: str) -> int:

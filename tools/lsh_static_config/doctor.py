@@ -7,9 +7,18 @@ from typing import TYPE_CHECKING
 
 from .constants import DEFAULT_LONG_CLICK_MS, DEFAULT_SUPER_LONG_CLICK_MS
 from .platformio import merged_defines
+from .presets import MAXI_PIN_BANKS
+from .values import format_duration
 
 if TYPE_CHECKING:
-    from .models import ClickableConfig, DeviceConfig, ProjectConfig
+    from .models import (
+        ActionStep,
+        ActuatorConfig,
+        ClickableConfig,
+        ClickAction,
+        DeviceConfig,
+        ProjectConfig,
+    )
 
 SEMANTIC_DEFINE_HINTS = {
     "CONFIG_MSG_PACK": "features.codec",
@@ -76,6 +85,92 @@ def render_diagnostics(diagnostics: list[Diagnostic]) -> str:
         f"{diagnostic.level}: {diagnostic.path}: {diagnostic.message}\n"
         for diagnostic in diagnostics
     )
+
+
+def _describe(
+    outputs: dict[str, str], targets: list[str], steps: list[ActionStep]
+) -> str:
+    if steps:
+        return " then ".join(
+            f"{s.operation.lower()} " + ", ".join(outputs[t] for t in s.targets)
+            for s in steps
+        )
+    return ", ".join(outputs[t] for t in targets) or "do nothing"
+
+
+def _timed_action(
+    outputs: dict[str, str], unprotected: set[str], label: str, click: ClickAction
+) -> str:
+    targets = click.targets
+    if label == "super_long" and not click.steps:
+        candidates = outputs if click.click_type == "NORMAL" else targets
+        targets = [name for name in candidates if name in unprotected]
+    local = _describe(outputs, targets, click.steps)
+    if targets and not click.steps:
+        if label == "super_long":
+            local = f"off {local}"
+        elif click.click_type != "NORMAL":
+            local = f"{click.click_type.removesuffix('_ONLY').lower()} {local}"
+    if click.network:
+        fallback = local if click.fallback == "LOCAL_FALLBACK" else "do nothing"
+        return f"network, fallback: {fallback}"
+    return f"{local} [local]"
+
+
+def _pin_label(pin: str) -> str:
+    """Use board labels for numbered terminals. Preserve arbitrary C++ expressions."""
+    label = pin.removeprefix("CONTROLLINO_")
+    bank = label.rstrip("0123456789")
+    return label if bank in MAXI_PIN_BANKS and label != bank else pin
+
+
+def _relay_settings(relay: ActuatorConfig) -> str:
+    settings = [f"id={relay.actuator_id}"]
+    if relay.protected:
+        settings.append("protected")
+    if relay.default_state:
+        settings.append("default=on")
+    if relay.auto_off_ms:
+        settings.append(f"auto_off={format_duration(relay.auto_off_ms)}")
+    if relay.pulse_ms:
+        settings.append(f"pulse={format_duration(relay.pulse_ms)}")
+    if relay.interlock_targets:
+        settings.append(f"interlock={','.join(relay.interlock_targets)}")
+    return ", ".join(settings)
+
+
+def render_wiring(device: DeviceConfig) -> str:
+    """Use the same resolved groups, scenes and protection flags as the emitter."""
+    outputs = {a.name: f"{a.name} ({_pin_label(a.pin)})" for a in device.actuators}
+    unprotected = {a.name for a in device.actuators if not a.protected}
+
+    title = device.key
+    if device.device_name != device.key:
+        title += f" ({device.device_name})"
+    lines = [title]
+    for button in device.clickables:
+        lines.append(
+            f"- {button.name} ({_pin_label(button.pin)}) id={button.clickable_id}"
+        )
+        if button.short_enabled:
+            local = _describe(outputs, button.short_targets, button.short_steps)
+            lines.append(f"  short={local} [local]")
+        for label, click in (("long", button.long), ("super_long", button.super_long)):
+            if click.enabled:
+                description = _timed_action(outputs, unprotected, label, click)
+                if click.time_ms is not None:
+                    description += f" after={format_duration(click.time_ms)}"
+                lines.append(f"  {label}={description}")
+    lines.extend(
+        f"- actuator {outputs[relay.name]} [{_relay_settings(relay)}]"
+        for relay in device.actuators
+    )
+    lines.extend(
+        f"- indicator {item.name} ({_pin_label(item.pin)}) when "
+        f"{item.mode.lower()}({', '.join(item.targets)})"
+        for item in device.indicators
+    )
+    return "\n".join(lines) + "\n"
 
 
 def _diagnose_lockfile(

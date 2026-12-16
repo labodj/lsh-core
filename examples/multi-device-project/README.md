@@ -1,7 +1,21 @@
 # lsh-core multi-device PlatformIO example
 
-This example is a practical way to see how a typical `lsh-core` consumer is laid out
-with the public schema v2 TOML configuration.
+## Move a button to another relay
+
+Open [lsh_devices.toml](lsh_devices.toml) and find `[devices.j1.buttons.btn0]`. Change
+only `short = "rel0"` to `short = "rel1"`. A short press on A0 now targets R1. Its
+one-hour auto-off belongs to the relay, so it stays in place. Keep the button name, pin,
+IDs and lock file. Rebuild `J1_release` below. The launcher, Bridge and network services
+are optional.
+
+To inspect the assignment without building, run this from the checkout root with the
+current Core tools.
+
+```bash
+python tools/generate_lsh_static_config.py examples/multi-device-project/lsh_devices.toml --device j1 --explain
+```
+
+## Files
 
 The important files are:
 

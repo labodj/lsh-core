@@ -18,15 +18,9 @@ if TYPE_CHECKING:
 CLICK_ACTION_KEYS = {"short", "long", "super_long"}
 BUTTON_ACTION_PATH_DEPTH = 4
 CLICK_ACTION_FIELD_ORDER = (
-    "enabled",
     "after",
-    "time",
-    "time_ms",
     "action",
-    "target",
     "targets",
-    "group",
-    "groups",
     "scene",
     "network",
     "fallback",

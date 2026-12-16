@@ -96,7 +96,7 @@ auto_off = "10m"
 [devices.maximal_panel.actuators.wall]
 id = 3
 pin = "R1"
-auto_off_ms = 45000
+auto_off = "45s"
 
 [devices.maximal_panel.actuators.fan]
 id = 9
@@ -123,11 +123,9 @@ pulse = "300ms"
 [devices.maximal_panel.interlocks.pumps]
 actuators = ["pump_a", "pump_b"]
 
-[devices.maximal_panel.groups.living]
-targets = ["ceiling", "wall"]
-
-[devices.maximal_panel.groups.pumps]
-targets = ["pump_a", "pump_b"]
+[devices.maximal_panel.groups]
+living = ["ceiling", "wall"]
+pumps = ["pump_a", "pump_b"]
 
 [devices.maximal_panel.scenes.movie]
 off = "living"
@@ -144,7 +142,7 @@ super_long = { action = "all_off" }
 [devices.maximal_panel.buttons.scene_button]
 id = 4
 pin = "A1"
-short = { enabled = true, group = "living" }
+short = "living"
 long = { after = "750ms", scene = "movie", network = true, fallback = "local" }
 super_long = { action = "all_off", network = true, fallback = "local" }
 
@@ -152,7 +150,7 @@ super_long = { action = "all_off", network = true, fallback = "local" }
 id = 7
 pin = "A2"
 short = false
-long = { time_ms = 1250, action = "off", targets = ["ceiling", "wall", "fan"] }
+long = { after = "1250ms", action = "off", targets = ["ceiling", "wall", "fan"] }
 super_long = { after = "1800ms", action = "off", targets = ["garden"] }
 
 [devices.maximal_panel.buttons.network_only_button]
@@ -173,8 +171,8 @@ super_long = false
 id = 20
 pin = "A5"
 short = "pump_a"
-long = { action = "on", target = "pump_b" }
-super_long = { action = "off", group = "pumps" }
+long = { action = "on", targets = "pump_b" }
+super_long = { action = "off", targets = "pumps" }
 
 [devices.maximal_panel.indicators.any_led]
 pin = "D0"

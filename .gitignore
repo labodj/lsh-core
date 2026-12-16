@@ -1,5 +1,6 @@
 .pio/
 .pioenvs/
+platformio.local*.ini
 .piolibdeps/
 node_modules/
 .build_cache/
@@ -37,3 +38,6 @@ examples/all-options-toml/generated/
 # builds; committing its generated headers would add noise without documenting a
 # richer profile than the TOML already shows.
 examples/avr-board-matrix/include/
+examples/one-button/include/
+# Generated on the first build. Keep the lock in your own copy.
+examples/one-button/lsh_devices.lock.toml

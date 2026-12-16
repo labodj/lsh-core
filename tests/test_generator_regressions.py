@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 from typing import TYPE_CHECKING
@@ -11,7 +10,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tools import generate_lsh_static_config as gen
-from tools import migrate_lsh_config as migration
 from tools.lsh_static_config.action_bodies import render_majority_on, render_minority_on
 from tools.lsh_static_config.click_actions import (
     render_direct_super_long_clicks,
@@ -42,13 +40,42 @@ def profile(root: Path, text: str) -> Path:
     return path
 
 
-@pytest.mark.parametrize("value", ['"a"', '["a"]', '{target="a"}', '{group="room"}'])
+def test_explain_resolves_pins_without_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Resolve grouped actions and show what works if the network is down."""
+    config = profile(
+        tmp_path,
+        RELAYS
+        + 'auto_off="30m"\nprotected=true\n'
+        + '[devices.demo.groups]\nroom=["a", "b"]\n'
+        + BUTTON
+        + 'short="b"\n'
+        + 'long={targets="room", network=true, fallback="local", after="900ms"}\n'
+        + 'super_long={network=true, fallback="do_nothing"}\n'
+        + '[devices.demo.indicators.led]\npin="5"\nwhen={any=["a","b"]}\n',
+    )
+    assert gen.main([str(config), "--explain", "--device=demo"]) == 0
+    result = capsys.readouterr().out
+    assert "key (2)" in result
+    assert "short=b (4)" in result
+    assert "long=network, fallback: a (3), b (4) after=900ms" in result
+    assert "super_long=network, fallback: do nothing" in result
+    assert "actuator b (4) [id=2, protected, auto_off=30m]" in result
+    assert "indicator led (5) when any(a, b)" in result
+    assert gen.main([str(config), "--doctor-json"]) == 0
+    warnings = json.loads(capsys.readouterr().out)
+    assert any(item["level"] == "warning" for item in warnings)
+    assert list(tmp_path.iterdir()) == [config]
+
+
+@pytest.mark.parametrize("value", ['"a"', '["a"]', '{targets="a"}', '"room"'])
 def test_super_long_target_shorthand(tmp_path: Path, value: str) -> None:
     """Every target spelling selects precisely the named relay."""
     config = profile(
         tmp_path,
         RELAYS
-        + '[devices.demo.groups.room]\ntarget="a"\n'
+        + '[devices.demo.groups]\nroom=["a"]\n'
         + BUTTON
         + f"super_long={value}\n",
     )
@@ -56,7 +83,7 @@ def test_super_long_target_shorthand(tmp_path: Path, value: str) -> None:
     assert (action.click_type, action.targets) == ("SELECTIVE", ["a"])
 
 
-@pytest.mark.parametrize("value", ["[]", "{targets=[]}", "{groups=[]}"])
+@pytest.mark.parametrize("value", ["[]", "{targets=[]}", "{}", "{network=true}"])
 def test_empty_super_long_never_means_all_off(tmp_path: Path, value: str) -> None:
     """An empty selection must never silently expand to every relay."""
     config = profile(tmp_path, RELAYS + BUTTON + f"super_long={value}\n")
@@ -68,7 +95,7 @@ def test_super_long_scan_and_network_fallback(tmp_path: Path) -> None:
     """Execute both generated paths and the uint8 boundary predicates on the host."""
     config = profile(
         tmp_path,
-        RELAYS + BUTTON + 'super_long={target="a",network=true,fallback="local"}\n',
+        RELAYS + BUTTON + 'super_long={targets="a",network=true,fallback="local"}\n',
     )
     device = gen.parse_project(config).devices["demo"]
     data = collect_static_profile_data(device)
@@ -180,9 +207,10 @@ def test_runtime_identity_collision_only_in_combined_export(tmp_path: Path) -> N
     path = profile(tmp_path, '[devices.a]\nname="same"\n[devices.b]\nname="same"\n')
     project = gen.parse_project(path)
     for key in project.devices:
-        assert gen.build_stack_config(project, [key])["coordinator"]["systemConfig"][
-            "devices"
-        ] == [{"name": "same"}]
+        assert (
+            gen.build_stack_config(project, [key])["controllers"][key]["deviceName"]
+            == "same"
+        )
     with pytest.raises(gen.ConfigError, match=r"devices\.b\.name.*devices\.a\.name"):
         gen.build_stack_config(project, ["a", "b"])
 
@@ -216,21 +244,32 @@ def test_network_slot_limit(tmp_path: Path) -> None:
     """255 transactions fit; a second action on the last button would overflow."""
     buttons = 128
     settings = "".join(
-        f'[devices.demo.buttons.b{i}]\npin="{i}"\nlong={{network=true}}\n'
-        + ("super_long={network=true}\n" if i < buttons - 1 else "")
+        f'[devices.demo.buttons.b{i}]\npin="{i}"\nlong={{network=true,fallback="do_nothing"}}\n'
+        + (
+            'super_long={network=true,fallback="do_nothing"}\n'
+            if i < buttons - 1
+            else ""
+        )
         for i in range(buttons)
     )
     gen.parse_project(profile(tmp_path, settings))
     with pytest.raises(gen.ConfigError, match="network_click_slots"):
-        gen.parse_project(profile(tmp_path, settings + "super_long={network=true}\n"))
+        gen.parse_project(
+            profile(
+                tmp_path, settings + 'super_long={network=true,fallback="do_nothing"}\n'
+            )
+        )
 
 
 @pytest.mark.parametrize(
     "args",
     [
         ["--relays", "0"],
+        ["--relays", "11"],
+        ["--buttons", "11"],
+        ["--indicators", "13"],
         ["--preset", "arduino-generic/json", "--buttons", "5"],
-        ["--device-name", "two words"],
+        ["--device-name", "two\nlines"],
         ["--device-name", ""],
         ["--relays", "0", "--buttons", "0", "--indicators", "1"],
     ],
@@ -246,6 +285,63 @@ def test_invalid_scaffold_preserves_existing_project(
     assert not (tmp_path / ".vscode").exists()
 
 
+def test_maxi_limits_and_unicode(tmp_path: Path) -> None:
+    """Keep the last real pins and a printable non-BMP controller name."""
+    path = tmp_path / "maxi.toml"
+    assert (
+        gen.main(
+            [
+                "--init-config",
+                str(path),
+                "--device-name",
+                "Casa 🏠",
+                "--relays",
+                "10",
+                "--buttons",
+                "10",
+                "--indicators",
+                "12",
+            ]
+        )
+        == 0
+    )
+    assert gen.parse_project(path).devices["my_device"].device_name == "Casa 🏠"
+    path.write_text(path.read_text().replace('"D11"', '"D12"'))
+    with pytest.raises(gen.ConfigError, match="D12"):
+        gen.parse_project(path)
+
+
+@pytest.mark.parametrize("other", ["--doctor", "--list-devices", "--format-config"])
+def test_conflicting_checks_never_write(tmp_path: Path, other: str) -> None:
+    """Checking stale output must not silently run another action or reformat."""
+    path = profile(tmp_path, RELAYS + "# Keep these notes\n")
+    before = path.read_bytes()
+    with pytest.raises(SystemExit) as exc:
+        gen.main([str(path), "--check", other])
+    assert exc.value.code == CONFIG_ERROR
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("section", "flag", "hint"),
+    [
+        ("advanced", '"-DCONFIG_COM_SERIAL_BAUD=115200"', "serial.bridge_baud"),
+        ("devices.demo.advanced", '"-D CONFIG_MSG_PACK"', "features.codec"),
+        ("advanced", '"-U", "CONFIG_PING_INTERVAL_MS"', "timing.ping_interval"),
+        ("devices.demo.advanced", '"-UCONFIG_MSG_PACK"', "features.codec"),
+    ],
+)
+def test_raw_link_flags_are_local_only(
+    tmp_path: Path, section: str, flag: str, hint: str
+) -> None:
+    """Only stack export needs to reproduce serial settings on a second board."""
+    path = profile(tmp_path, RELAYS + f"[{section}]\nbuild_flags=[{flag}]\n")
+    project = gen.parse_project(path)
+    assert gen.main([str(path)]) == 0
+    with pytest.raises(gen.ConfigError, match=hint):
+        gen.render_stack_config_json(project, ["demo"])
+
+
 @pytest.mark.parametrize(
     "literal", ["250000UL", "0x3D090UL", "0750220u", "0b111101000010010000LL"]
 )
@@ -255,9 +351,7 @@ def test_stack_export_unsigned_literals(tmp_path: Path, literal: str) -> None:
         tmp_path, f'[advanced.defines]\nCONFIG_COM_SERIAL_BAUD="{literal}"\n' + RELAYS
     )
     project = gen.parse_project(path)
-    assert "CONFIG_ARDCOM_SERIAL_BAUD=250000U" in gen.render_stack_report(
-        project, ["demo"]
-    )
+    assert "250000 baud" in gen.render_stack_report(project, ["demo"])
 
 
 def test_untranslatable_define_reports_its_name(tmp_path: Path) -> None:
@@ -278,70 +372,6 @@ def test_four_sparse_ids_avoid_avr_switch_table() -> None:
     assert "switch" not in accessor
     for relay_id in (1, 9, 17, 25):
         assert f"id == {relay_id}U" in accessor
-
-
-LEGACY = """[common]
-hardware_include="Arduino.h"
-[devices.demo]
-[[devices.demo.actuators]]
-name="a"
-id=1
-pin="3"
-[[devices.demo.actuators]]
-name="b"
-id=2
-pin="4"
-[[devices.demo.clickables]]
-name="key"
-id=1
-pin="2"
-super_long={type="selective", network=true, fallback="local"}
-"""
-
-
-def test_migrated_empty_network_selection(tmp_path: Path) -> None:
-    """Run the migrated timeout fallback with both physical outputs initially on."""
-    path = tmp_path / "old.toml"
-    path.write_text(LEGACY)
-    assert migration.main([str(path), "--write"]) == 0
-    device = gen.parse_project(path).devices["demo"]
-    data = collect_static_profile_data(device)
-    cpp = tmp_path / "migrated.cpp"
-    cpp.write_text(
-        "\n".join(
-            [
-                "#include <cstdint>",
-                "namespace constants { enum class ClickType { LONG,SUPER_LONG }; }",
-                "bool a=true,b=true; "
-                "bool turnOffUnprotectedActuators(){a=b=false;return true;}",
-                *render_direct_super_long_clicks(device, data),
-                *render_run_network_click_fallback(device),
-                "int main(){runNetworkClickFallback(0,"
-                "constants::ClickType::SUPER_LONG);"
-                "return !(a&&b);}",
-            ]
-        )
-    )
-    compiler = shutil.which("c++")
-    assert compiler
-    binary = tmp_path / "migrated"
-    subprocess.run([compiler, "-std=c++17", str(cpp), "-o", str(binary)], check=True)  # noqa: S603
-    subprocess.run([str(binary)], check=True)  # noqa: S603
-
-
-@pytest.mark.parametrize(
-    "invalid", [LEGACY.replace('name="b"', 'name="a"'), LEGACY.replace("id=2", "id=1")]
-)
-def test_invalid_migration_preserves_files(tmp_path: Path, invalid: str) -> None:
-    """Both migration destinations survive malformed or ambiguous legacy resources."""
-    path = tmp_path / "old.toml"
-    path.write_text(invalid)
-    other = tmp_path / "new.toml"
-    other.write_bytes(b"existing")
-    assert migration.main([str(path), "--write"]) == CONFIG_ERROR
-    assert migration.main([str(path), "--output", str(other)]) == CONFIG_ERROR
-    assert path.read_text() == invalid
-    assert other.read_bytes() == b"existing"
 
 
 def test_preflight_preserves_files(tmp_path: Path) -> None:
@@ -391,9 +421,9 @@ def test_check_format_and_optional_schema(tmp_path: Path) -> None:
     [
         ("[serial]\nrx_buffer_size=1\n" + RELAYS, "rx_buffer_size"),
         ("[serial]\ntx_buffer_size=1\n" + RELAYS, "tx_buffer_size"),
-        (RELAYS + "auto_off_ms=4294967295\n", "auto_off"),
-        (RELAYS + "pulse_ms=50\n", "actuator_debounce"),
-        ("[timing]\nactuator_debounce=150\n" + RELAYS + "pulse_ms=149\n", "150 ms"),
+        (RELAYS + "auto_off=4294967295\n", "auto_off"),
+        (RELAYS + "pulse=50\n", "actuator_debounce"),
+        ("[timing]\nactuator_debounce=150\n" + RELAYS + "pulse=149\n", "150 ms"),
         (
             "[advanced.defines]\nCONFIG_CLICKABLE_LONG_CLICK_TIME_MS=1500\n" + RELAYS,
             "timing.long_click",
@@ -404,7 +434,32 @@ def test_check_format_and_optional_schema(tmp_path: Path) -> None:
             + RELAYS,
             "timing.super_long_click",
         ),
-        (RELAYS.replace(".a]", ".OFF]") + BUTTON + 'super_long="off"\n', "ambiguous"),
+        (
+            RELAYS.replace(".a]", ".all_off]") + BUTTON + 'super_long="all_off"\n',
+            "ambiguous",
+        ),
+        (
+            RELAYS + '[devices.demo.groups]\na=["b"]\n' + BUTTON + 'short="a"\n',
+            "ambiguous",
+        ),
+        (
+            RELAYS
+            + '[devices.demo.groups]\nroom=["b","a"]\n'
+            + BUTTON
+            + 'short=["room","a"]\n',
+            "more than once",
+        ),
+        (RELAYS + BUTTON + 'long={targets="a",fallback="local"}\n', "requires network"),
+        (
+            RELAYS + BUTTON + 'long={targets="a",network=true,fallback="do_nothing"}\n',
+            "unused local",
+        ),
+        ('[generator]\noutut_dir="typo"\n' + RELAYS, "generator.outut_dir"),
+        (RELAYS + "auto_off_ms=10\n", "auto_off_ms is not a supported"),
+        (
+            RELAYS + BUTTON + 'long={targets="a",time_ms=500}\n',
+            "time_ms is not a supported",
+        ),
         (
             RELAYS
             + 'protected=true\n[devices.demo.scenes.s]\ntoggle="b"\n'
@@ -439,17 +494,19 @@ def test_protected_interlock(tmp_path: Path, operation: str, network: str) -> No
 
 
 def test_export_topic_boundary_and_pulse_override(tmp_path: Path) -> None:
-    """The core-only name limit is wider than the exported MQTT limit."""
-    limit = 240
-    for size in (limit, limit + 1):
-        path = profile(tmp_path, '[devices.demo]\nname="' + "a" * size + '"\n' + RELAYS)
-        project = gen.parse_project(path)
-        if size == limit:
-            gen.build_stack_config(project, ["demo"])
-        else:
-            with pytest.raises(gen.ConfigError, match="MQTT"):
-                gen.build_stack_config(project, ["demo"])
-    text = "[devices.demo.timing]\nactuator_debounce=50\n" + RELAYS + "pulse_ms=50\n"
+    """Export names accepted by Core even when a Bridge would reject them."""
+    name = "Piano / caffè " + "a" * 240
+    path = profile(tmp_path, f'[devices.demo]\nname="{name}"\n' + RELAYS)
+    project = gen.parse_project(path)
+    assert (
+        gen.build_stack_config(project, ["demo"])["controllers"]["demo"]["deviceName"]
+        == name
+    )
+    with pytest.raises(gen.ConfigError, match="255 UTF-8 bytes"):
+        gen.parse_project(
+            profile(tmp_path, f'[devices.demo]\nname="{name}a"\n' + RELAYS)
+        )
+    text = "[devices.demo.timing]\nactuator_debounce=50\n" + RELAYS + "pulse=50\n"
     gen.parse_project(profile(tmp_path, text))
 
 
@@ -464,7 +521,7 @@ def test_maxi_alias_and_clock_boundary(tmp_path: Path) -> None:
     )
     with pytest.raises(gen.ConfigError, match="duplicates"):
         gen.parse_project(path)
-    path = profile(tmp_path, RELAYS + "auto_off_ms=2147483647\n")
+    path = profile(tmp_path, RELAYS + "auto_off=2147483647\n")
     timer = gen.parse_project(path).devices["demo"].actuators[1].auto_off_ms
     assert timer is not None
     mask = (1 << 32) - 1
@@ -487,10 +544,10 @@ def test_bridge_heartbeat_contract(tmp_path: Path, timing: str, *, valid: bool) 
     path = profile(tmp_path, "[timing]\n" + timing + "\n" + RELAYS)
     project = gen.parse_project(path)
     if valid:
-        flags = gen.build_stack_config(project, ["demo"])["bridge"]["devices"]["demo"][
-            "platformioBuildFlags"
+        serial = gen.build_stack_config(project, ["demo"])["controllers"]["demo"][
+            "serial"
         ]
-        assert any("CONFIG_PING_INTERVAL_CONTROLLINO_MS=" in flag for flag in flags)
+        assert 0 < serial["pingIntervalMs"] < serial["connectionTimeoutMs"]
     else:
         with pytest.raises(gen.ConfigError, match="ping_interval"):
             gen.build_stack_config(project, ["demo"])
@@ -545,13 +602,10 @@ def test_action_schema_matches_click_kinds(tmp_path: Path) -> None:
     actions = buttons["properties"]["key"]["properties"]
     short = actions["short"]["oneOf"][2]["properties"]
     assert "network" not in short
-    assert "off" not in short["action"]["enum"]
+    assert "action" not in short
     assert actions["long"]["oneOf"][0] == {"const": False}
-    compact = actions["super_long"]["oneOf"][1]["anyOf"]
-    assert any(
-        "pattern" in branch and re.fullmatch(branch["pattern"], "ALL_OFF")
-        for branch in compact
-    )
+    compact = actions["super_long"]["oneOf"][1]["oneOf"][0]
+    assert compact["enum"] == ["a", "all_off", "b"]
 
 
 def test_scaffold_checks_editor_schema_before_writing_toml(tmp_path: Path) -> None:
@@ -582,6 +636,7 @@ def test_stack_export_rejects_case_colliding_public_names(tmp_path: Path) -> Non
         gen.ConfigError, match=r"devices.two.name duplicates devices.one.name"
     ):
         gen.build_stack_config(project, ["one", "two"])
-    assert gen.build_stack_config(project, ["one"])["coordinator"]["systemConfig"][
-        "devices"
-    ] == [{"name": "Kitchen"}]
+    assert (
+        gen.build_stack_config(project, ["one"])["controllers"]["one"]["deviceName"]
+        == "Kitchen"
+    )

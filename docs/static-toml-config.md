@@ -26,74 +26,23 @@ read while still giving AVR firmware a compile-time topology.
 
 ## Quick Start
 
-Start in an empty project directory. Create `platformio.ini` with this environment:
+Copy the [one-button project](../examples/one-button/README.md) to a new folder. Open
+that folder in PlatformIO and select **Build**. The first build downloads the library
+and writes `lsh_devices.lock.toml` alongside `lsh_devices.toml`. Keep both.
 
-```ini
-[env:kitchen_release]
-platform = atmelavr
-framework = arduino
-board = controllino_maxi
-lib_deps =
-    labodj/lsh-core @ ^4.0.7
-    controllino-plc/CONTROLLINO
-build_unflags = -std=gnu++11 -std=c++11
-build_flags =
-    -I include
-    -std=gnu++17
-extra_scripts = pre:.pio/libdeps/kitchen_release/lsh-core/tools/platformio_lsh_static_config.py
-custom_lsh_config = lsh_devices.toml
-custom_lsh_device = kitchen
-```
+For an existing PlatformIO project, use the example
+[environment](../examples/one-button/platformio.ini) and
+[entry point](../examples/one-button/src/main.cpp) as references. Match the environment
+name in the `extra_scripts` path and the controller key in `custom_lsh_device` to your
+project. The hook runs when you build. Only the TOML needs editing to move a switch.
 
-Create a `src` directory and copy the
-[Arduino entry point](../examples/avr-board-matrix/src/main.cpp) to `src/main.cpp`. Then
-create `lsh_devices.toml` in the consumer project with the guided scaffold. Run
-`platformio pkg install` once first if the package has not yet been downloaded into
-`.pio/libdeps`:
+To start with different counts, create a **new** file using the installed generator. Run
+these commands from the example folder, then review the pins before replacing your own
+file.
 
 ```bash
 platformio pkg install
-python3 .pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py \
-  --init-config lsh_devices.toml \
-  --preset controllino-maxi/fast-msgpack \
-  --device-key kitchen \
-  --relays 4 \
-  --buttons 4 \
-  --indicators 1
-```
-
-Build with `platformio run -e kitchen_release`. The command above also writes
-`.vscode/lsh_devices.schema.json`, a project-specific autocomplete schema that lists the
-actuator, group and scene names in your TOML.
-
-A compact hand-written profile looks like this:
-
-```toml
-#:schema ./.vscode/lsh_devices.schema.json
-
-schema_version = 2
-preset = "controllino-maxi/fast-msgpack"
-
-[controller]
-debug_serial = "Serial"
-bridge_serial = "Serial2"
-
-[devices.kitchen]
-name = "kitchen"
-
-[devices.kitchen.actuators.ceiling]
-pin = "R0"
-auto_off = "30m"
-
-[devices.kitchen.buttons.door]
-pin = "A0"
-short = "ceiling"
-long = { after = "900ms", action = "off", target = "ceiling" }
-super_long = { action = "all_off" }
-
-[devices.kitchen.indicators.ceiling_led]
-pin = "D0"
-when = "ceiling"
+python3 .pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py --init-config new.toml --device-key kitchen --relays 4 --buttons 4 --indicators 1
 ```
 
 The hook validates the TOML, writes generated headers, adds the selected `LSH_BUILD_*`
@@ -116,6 +65,7 @@ python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --print-pla
 python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --print-stack-config
 python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --print-stack-report
 python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --doctor
+python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --explain --device kitchen
 # Rewriting removes comments except the editor schema directive.
 python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --format-config
 python3 tools/generate_lsh_static_config.py path/to/lsh_devices.toml --check-format
@@ -127,6 +77,12 @@ python3 tools/generate_lsh_static_config.py --init-config path/to/lsh_devices.to
 
 Python 3.11+ is required by the project tooling.
 
+Before moving a switch, use `--explain --device kitchen` to review its current pins,
+relay IDs, timers and protection. Change the button's target in the TOML and repeat the
+command. Keep the ID lock. `--doctor` flags tight timing between long and super-long
+actions and identifies network actions that intentionally do nothing when the
+coordinator is unavailable.
+
 The AVR serial RX and TX rings each need at least two bytes. Debug and benchmark output
 should use a separate UART from the bridge. Stack export requires a positive ping
 interval and a larger connection timeout. A zero ping interval is core-only.
@@ -136,46 +92,37 @@ gives the scanner time to observe the deadline across rollover. Super-long scene
 turn protected relays on. They may only switch off or toggle unprotected relays. This
 rule also covers indirect effects. A super-long scene cannot turn on or toggle an output
 if its interlock would turn off a protected relay, including during local fallback. Keep
-the interlock and choose a different scene. If a relay is named `all_off`, `off`, `none`
-or `disabled`, use an explicit `target`, `action` or `enabled` field for super-long
-clicks.
+the interlock and choose a different scene. If a relay or group is named `all_off`, use
+`super_long = { targets = "all_off" }` to select it or
+`super_long = { action = "all_off" }` to switch off every unprotected relay.
 
 A pulse must last at least as long as the effective actuator debounce (100 ms by
 default). The generator checks known timings. The compiler checks the final value after
 any external build flags have been applied.
 
+## Reopen a project
+
+Keep the project folder, including its `platformio.ini`, `lsh_devices.toml`,
+`lsh_devices.lock.toml` and any local settings. Build once before editing. This
+separates a toolchain issue from a wiring change.
+
+To redirect a short press, find the button by name or pin and edit its `short` target.
+Leave the resource names and ID lock in place. Select the same PlatformIO environment
+and build again. Keep the toolchain version with your backup.
+
 ## Stack Export
 
-The standard Bridge topic layout has room for a device name of up to 240 ASCII
-characters. Longer names can still be used with a standalone Core up to its own 255-byte
-limit.
+`--print-stack-config` exports the controller contract (`lsh-core-config/v1`). It
+preserves the selected controller order, names, stable IDs, serial settings,
+network-click declarations and memory estimates. `--print-stack-report` summarizes the
+same information for a person. Neither command is necessary for local control.
 
-`--print-stack-config` emits a single JSON document derived from the same normalized
-TOML model used for firmware generation. It is intended to remove drift between the
-controller profile, one `lsh-bridge` build per controller, the coordinator config, and
-the Node-RED wrapper.
-
-The export includes:
-
-- per-device `lsh-bridge` PlatformIO build flags for capacities, topic names, selected
-  serial codec, derived reference MQTT codec, mirrored serial timing and LSH QoS policy;
-- a controller contract with stable button and actuator names mapped to runtime ids, so
-  stack-level tools can accept readable names instead of numeric ids;
-- a coordinator-ready `systemConfig` device list, runtime options and exact MQTT
-  subscription map;
-- a Node-RED-friendly `systemConfigJson` string for the `lsh-logic` editor;
-- unmapped network-click placeholders, because the core TOML knows which buttons use the
-  network path but cannot infer coordinator-side actor targets;
-- footprint facts such as packed state bytes, network-click slots, auto-off/pulse counts
-  and interlock edge counts.
-
-`--print-stack-report` renders the same facts as human-readable bring-up notes. Use it
-in CI logs or while tuning a profile before copying the generated build flags into the
-bridge PlatformIO environment.
-
-Deployment-level choices such as MQTT JSON vs MsgPack, Node-RED context exports and
-network-click actor targets belong in the public `labo-smart-home` stack composer, not
-in `lsh_devices.toml`. This file stays focused on the controller firmware profile.
+When you add a Bridge, the launcher uses this contract to select firmware capacities,
+MQTT topics, subscriptions and the Coordinator or Node-RED settings. It checks names
+against the Bridge limits at that point. A local Core accepts printable names such as
+`Caffè / salotto` up to 255 UTF-8 bytes. The TOML key remains a simple file name. For a
+Bridge, set `name` to a unique Homie ID of 1–32 lowercase letters, digits or hyphens.
+Keep the TOML key unchanged to preserve the ID lock.
 
 ## Editor Autocomplete
 
@@ -266,9 +213,6 @@ Always set:
 schema_version = 2
 ```
 
-Schema v2 is the public, ergonomic dialect. Old generated internals are not part of the
-user contract.
-
 ### `[generator]`
 
 Optional. Defaults are good for most PlatformIO projects.
@@ -338,7 +282,7 @@ in 16 bits. The ping interval can reach 65,534 ms with an explicit connection ti
 or 65,335 ms with the default 200 ms margin.
 
 `long_click` and `super_long_click` are also propagated into generated static button
-scanner templates for actions that do not define their own `after` / `time` value.
+scanner templates for actions that do not define their own `after` value.
 
 ### `[serial]`
 
@@ -424,9 +368,7 @@ auto_off = "30m"
 | `default`            | no       | Start ON.                                                             |
 | `protected`          | no       | Exclude from global super-long OFF.                                   |
 | `auto_off`           | no       | Auto-off duration.                                                    |
-| `auto_off_ms`        | no       | Auto-off duration in milliseconds.                                    |
 | `pulse`              | no       | Momentary output duration, for example `300ms`.                       |
-| `pulse_ms`           | no       | Momentary output duration in milliseconds.                            |
 | `interlock`          | no       | Actuator or list of actuators to switch OFF before this one turns ON. |
 | `directed_interlock` | no       | Allow an intentionally one-way `interlock` edge.                      |
 
@@ -434,9 +376,9 @@ When `id` is omitted, the generator writes `lsh_devices.lock.toml` and reuses th
 locked value on future runs. Commit the lockfile with the TOML profile so public wire
 IDs remain stable even when resources are reordered or inserted.
 
-Use either the duration form or its `_ms` compatibility form, never both on the same
-actuator. Do not reuse a physical pin across actuators, buttons or indicators because
-each generated peripheral configures it directly. The generator rejects identical pin
+Write intervals as durations such as `"250ms"` or `"30m"`, or as integer milliseconds.
+Do not reuse a physical pin across actuators, buttons or indicators because each
+generated peripheral configures it directly. The generator rejects identical pin
 expressions; distinct board aliases that resolve to the same pin remain the profile
 author's responsibility.
 
@@ -464,17 +406,18 @@ state and direct serial commands. Two interlocked actuators therefore cannot bot
 
 ## Groups and Scenes
 
-Groups are local aliases for actuator lists. They are configuration conveniences; the
-generated code receives the expanded actuator indexes directly.
+Define groups as lists of relay names under `[devices.<key>.groups]`. Relays and groups
+share one set of names in each controller. Change `short = "worktop"` to
+`short = "left_strip"` to toggle only the left light.
 
 ```toml
-[devices.kitchen.groups.worktop]
-targets = ["left_strip", "right_strip"]
+[devices.kitchen.groups]
+worktop = ["left_strip", "right_strip"]
 
 [devices.kitchen.buttons.worktop]
 pin = "A1"
-short = { group = "worktop" }
-long = { action = "off", group = "worktop" }
+short = "worktop"
+long = { action = "off", targets = "worktop" }
 ```
 
 Scenes are deterministic steps. `off` runs first, then `on`, then `toggle`, so the
@@ -491,21 +434,18 @@ pin = "A2"
 short = { scene = "cooking" }
 ```
 
-Scene entries may name actuators or groups. If an actuator and a group share the same
-name, the scene is rejected as ambiguous; explicit `group = ...` action fields do not
-have that ambiguity.
+Scene entries may name relays or groups. A relay can occur only once in a scene after
+groups have been expanded.
 
 ## Buttons
 
-Buttons use `[devices.<key>.buttons.<name>]`. Button, actuator and indicator names are
-independent: the same logical name may be reused in each family, and actuator references
-still resolve only against `actuators`.
+Button and indicator names are independent of relay and group names.
 
 ```toml
 [devices.kitchen.buttons.door]
 pin = "A0"
 short = "ceiling"
-long = { after = "900ms", action = "off", target = "ceiling" }
+long = { after = "900ms", action = "off", targets = "ceiling" }
 super_long = { action = "all_off" }
 ```
 
@@ -517,62 +457,48 @@ super_long = { action = "all_off" }
 | `long`       | no        | Long-click behavior.                   |
 | `super_long` | no        | Super-long-click behavior.             |
 
-Target shorthands (replace the active line to try an alternative):
+Each button needs at least one action. To swap the lights operated by two buttons,
+exchange their `short` values without changing their names, pins or IDs. To stop using a
+short press but keep a long press, use `short = false`.
+
+### Choose the action
+
+| Want to…                             | Set this button field                                            |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| Toggle one relay or group            | `short = "worktop"`                                              |
+| Toggle several outputs independently | `short = ["left_strip", "right_strip"]`                          |
+| Apply a scene                        | `short = { scene = "cooking" }`                                  |
+| Toggle a group together              | `long = "worktop"`                                               |
+| Switch on after holding for 900 ms   | `long = { action = "on", targets = "ceiling", after = "900ms" }` |
+| Switch off only the selected outputs | `super_long = "worktop"`                                         |
+| Switch off every unprotected output  | `super_long = "all_off"`                                         |
+
+For `long` the actions are `toggle` (default), `on` and `off`. A long group toggle sets
+the whole group ON when fewer than half are ON and OFF otherwise, including a tie. A
+short group toggle inverts each target independently.
+
+For `super_long` a name or list means selective OFF. Protected actuators cannot be
+targeted for OFF. A general shutdown requires an explicit `all_off`. Use `targets` for a
+name or list in a table. Use `scene` on its own for local steps. Set a custom threshold
+with `after` on `long` or `super_long`.
+
+### When the network is down
+
+A distributed action needs a matching rule on the coordinator. Set `network = true` on
+`long` or `super_long`. If the coordinator is unavailable the controller uses the local
+action by default. To make a network-only button, choose `fallback = "do_nothing"` and
+omit the local action.
 
 ```toml
-short = "relay_a"
-# short = ["relay_a", "relay_b"]
-# short = { target = "relay_a" }
-# short = { targets = ["relay_a", "relay_b"] }
-# short = { group = "room" }
-# short = { scene = "evening" }
-# short = false
+[devices.kitchen.buttons.entrance]
+pin = "A3"
+short = "ceiling"
+long = { network = true, targets = "worktop", action = "off" }
+super_long = { network = true, fallback = "do_nothing" }
 ```
 
-Long-click actions (replace the active line to try an alternative):
-
-```toml
-long = "relay_a"                                      # toggle target
-# long = ["relay_a", "relay_b"]                         # toggle targets
-# long = { action = "on", targets = ["relay_a"] }
-# long = { action = "off", target = "relay_a", after = "900ms" }
-# long = { action = "off", group = "room" }
-# long = { scene = "evening", after = "900ms" }
-# long = { network = true, fallback = "do_nothing" }
-# long = { enabled = false }
-```
-
-Supported long actions: `toggle`, `on`, `off`. A long group toggle sets the whole group
-ON when fewer than half are ON and OFF otherwise (including a tie). A short group toggle
-inverts each target independently.
-
-Super-long actions (replace the active line to try an alternative):
-
-```toml
-super_long = { action = "all_off" }
-# super_long = { action = "off", targets = ["relay_a", "relay_b"] }
-# super_long = { action = "off", group = "room" }
-# super_long = { scene = "shutdown" }
-# super_long = { network = true, fallback = "do_nothing" }
-# super_long = { enabled = false }
-```
-
-Supported super-long actions:
-
-- `all_off`: switch off every unprotected actuator.
-- `off`: switch off only the listed targets. A target name, a nonempty list or a table
-  with targets or groups and no action selects the same behavior. Protected actuators
-  are rejected in a selective action.
-
-Network-click options on `long` and `super_long`:
-
-| Field      | Values                        | Meaning                                 |
-| ---------- | ----------------------------- | --------------------------------------- |
-| `network`  | bool                          | Send the click through the bridge path. |
-| `fallback` | `local`, `do_nothing`, `none` | Behavior if the network path fails.     |
-
-If no enabled action uses `network = true`, the generated profile compiles out the
-network-click runtime for that device.
+Without network actions the generator leaves out the network-click runtime. The serial
+link stays available.
 
 ## Indicators
 
@@ -615,9 +541,6 @@ The generator includes project helpers that do not change runtime behavior:
 - `--format-config` rewrites TOML into deterministic table order. It preserves the
   `#:schema` editor directive; the canonical output is otherwise comment-free.
 - `--check-format` fails when TOML formatting is stale.
-- `python3 tools/migrate_lsh_config.py old.toml --output lsh_devices.toml` performs a
-  one-shot conversion from old TOML to schema v2. The main generator itself does not
-  accept legacy profiles.
 
 Use the generic schema when documenting the public format. Use the project-specific
 schema in consumer repositories, because it gives autocomplete for the names that matter
@@ -637,15 +560,13 @@ The generator fails before compilation when it finds:
 - IDs or timing overrides outside generated field widths;
 - unknown actuator references;
 - duplicated targets in one action;
-- disabled actions that still contain active options;
+- conflicting network and fallback settings.
 - scenes that assign the same actuator to conflicting operations;
-- duration aliases such as `pulse`/`pulse_ms`, `auto_off`/`auto_off_ms` or
-  `time`/`time_ms` used together;
 - pulse actuators combined with `auto_off` or configured to boot ON;
 - interlock declarations that reference unknown actuators, themselves or an unmarked
   asymmetric peer;
 - interlocked actuators that are both configured to boot ON;
-- runtime device names that are not valid ASCII MQTT topic segments;
+- runtime device names containing control characters or exceeding 255 UTF-8 bytes;
 - enabled long clicks with no local target and no network action;
 - super-long selective actions that target protected actuators;
 - super-long thresholds that are not greater than long-click thresholds;

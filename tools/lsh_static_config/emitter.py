@@ -89,5 +89,7 @@ def generate(
             sys.stderr.write(f"stale: {path}\n")
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
+            action = "modified" if path.exists() else "created"
             write_text(path, content)
+            sys.stdout.write(f"- {action} {path}\n")
     return int(check and bool(stale))

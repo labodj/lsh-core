@@ -1,4 +1,4 @@
-"""Stack-level configuration export derived from one lsh-core TOML profile."""
+"""Export controller facts for the launcher, without choosing a deployment."""
 
 from __future__ import annotations
 
@@ -6,70 +6,24 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from .constants import UINT8_MAX, UINT16_MAX
+from . import protocol_manifest as wire
+from .constants import UINT16_MAX
+from .doctor import SEMANTIC_DEFINE_HINTS
 from .errors import fail
-from .models import DefineValue
-from .platformio import merged_defines, render_escaped_build_flag_define
+from .platformio import merged_defines, raw_build_flags
 from .profile import collect_static_profile_data
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from .models import DeviceConfig, ProjectConfig
-
-
-LSH_BASE_PATH = "LSH/"
-HOMIE_BASE_PATH = "homie/5/"
-SERVICE_TOPIC = "LSH/Node-RED/SRV"
-TOPIC_SUFFIX_INPUT = "IN"
-TOPIC_SUFFIX_CONF = "conf"
-TOPIC_SUFFIX_STATE = "state"
-TOPIC_SUFFIX_EVENTS = "events"
-TOPIC_SUFFIX_BRIDGE = "bridge"
-
-BRIDGE_QOS_POLICY: Mapping[str, int] = {
-    "deviceCommands": 2,
-    "serviceCommands": 1,
-    "confPublishes": 1,
-    "statePublishes": 1,
-    "eventsPublishes": 2,
-    "bridgePublishes": 1,
-}
-
-COORDINATOR_SUBSCRIPTION_QOS: Mapping[str, int] = {
-    TOPIC_SUFFIX_CONF: 2,
-    TOPIC_SUFFIX_STATE: 2,
-    TOPIC_SUFFIX_EVENTS: 2,
-    TOPIC_SUFFIX_BRIDGE: 2,
-    "homieState": 1,
-}
-
-CORE_TO_BRIDGE_DEFINE_MAP: Mapping[str, str] = {
-    "CONFIG_COM_SERIAL_BAUD": "CONFIG_ARDCOM_SERIAL_BAUD",
-    "CONFIG_COM_SERIAL_TIMEOUT_MS": "CONFIG_ARDCOM_SERIAL_TIMEOUT_MS",
-    "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS": (
-        "CONFIG_ARDCOM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS"
-    ),
-    "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP": (
-        "CONFIG_ARDCOM_SERIAL_MAX_RX_BYTES_PER_LOOP"
-    ),
-    "CONFIG_PING_INTERVAL_MS": "CONFIG_PING_INTERVAL_CONTROLLINO_MS",
-    "CONFIG_CONNECTION_TIMEOUT_MS": "CONFIG_CONNECTION_TIMEOUT_CONTROLLINO_MS",
-    "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS": "CONFIG_BOOTSTRAP_REQUEST_INTERVAL_MS",
-}
-
-CORE_DEFAULT_TIMING_DEFINES: Mapping[str, str] = {
-    "CONFIG_COM_SERIAL_BAUD": "250000",
-    "CONFIG_COM_SERIAL_TIMEOUT_MS": "5",
-    "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS": "250",
-}
 
 
 def build_stack_config(
     project: ProjectConfig,
     selected_devices: Sequence[str],
 ) -> dict[str, Any]:
-    """Build a machine-readable stack config for bridge/coordinator consumers."""
+    """Keep controller order, IDs and serial settings independent of MQTT."""
     devices = [project.devices[device_key] for device_key in selected_devices]
     names: dict[str, str] = {}
     for device in devices:
@@ -80,65 +34,26 @@ def build_stack_config(
                 f"devices.{names[canonical_name]}.name: {device.device_name!r}."
             )
         names[canonical_name] = device.key
-    mqtt_protocol = _stack_mqtt_protocol(project, devices)
-    subscriptions = _coordinator_subscriptions(devices)
-    device_exports = [
-        _device_stack_export(project, device, mqtt_protocol) for device in devices
-    ]
-    unmapped_network_clicks = [
-        click
-        for device_export in device_exports
-        for click in device_export["coordinator"]["unmappedNetworkClicks"]
-    ]
-
     return {
-        "schema": "lsh-stack-config/v1",
+        "schema": "lsh-core-config/v1",
         "source": str(project.source_path),
-        "lshBasePath": LSH_BASE_PATH,
-        "homieBasePath": HOMIE_BASE_PATH,
-        "serviceTopic": SERVICE_TOPIC,
-        "protocol": mqtt_protocol,
-        "qosPolicy": {
-            "bridge": dict(BRIDGE_QOS_POLICY),
-            "coordinatorSubscriptions": dict(COORDINATOR_SUBSCRIPTION_QOS),
-        },
-        "bridge": {
-            "devices": {
-                device_export["key"]: device_export["bridge"]
-                for device_export in device_exports
-            },
+        "wire": {
+            "major": wire.WIRE_PROTOCOL_MAJOR,
+            "deviceDetails": wire.DEVICE_DETAILS,
+            "actuatorsState": wire.ACTUATORS_STATE,
+            "ping": wire.PING,
         },
         "controllers": {
-            device_export["key"]: device_export["controller"]
-            for device_export in device_exports
+            device.key: {
+                **_controller_contract(device),
+                "serial": _serial_contract(project, device),
+            }
+            for device in devices
         },
-        "coordinator": {
-            "options": {
-                "lshBasePath": LSH_BASE_PATH,
-                "homieBasePath": HOMIE_BASE_PATH,
-                "serviceTopic": SERVICE_TOPIC,
-                "protocol": mqtt_protocol,
-                "subscriptionQos": dict(COORDINATOR_SUBSCRIPTION_QOS),
-            },
-            "systemConfig": {
-                "devices": [{"name": device.device_name} for device in devices],
-            },
-            "subscriptions": subscriptions,
-            "unmappedNetworkClicks": unmapped_network_clicks,
-        },
-        "nodeRed": {
-            "lshLogic": {
-                "protocol": mqtt_protocol,
-                "systemConfigJson": json.dumps(
-                    {"devices": [{"name": device.device_name} for device in devices]},
-                    indent=2,
-                ),
-            },
-        },
-        "footprint": {
-            device_export["key"]: device_export["footprint"]
-            for device_export in device_exports
-        },
+        "networkClicks": [
+            click for device in devices for click in _network_click_placeholders(device)
+        ],
+        "footprint": {device.key: _footprint(device) for device in devices},
     }
 
 
@@ -146,31 +61,20 @@ def render_stack_config_json(
     project: ProjectConfig,
     selected_devices: Sequence[str],
 ) -> str:
-    """Render the stack config as stable, pretty JSON."""
+    """Preserve the selected order so the first controller remains the default."""
     return (
         json.dumps(
             build_stack_config(project, selected_devices),
             indent=2,
-            sort_keys=True,
         )
         + "\n"
     )
 
 
 def render_stack_report(project: ProjectConfig, selected_devices: Sequence[str]) -> str:
-    """Render a human-readable stack footprint and integration report."""
+    """Summarize local resources and the serial interface for each controller."""
     stack = build_stack_config(project, selected_devices)
-    lines = [
-        f"LSH stack export: {stack['source']}",
-        (
-            f"Protocol: {stack['protocol']} MQTT payloads, "
-            f"LSH base {stack['lshBasePath']}, Homie base {stack['homieBasePath']}"
-        ),
-        "",
-        "Devices",
-    ]
-
-    bridge_devices = stack["bridge"]["devices"]
+    lines = [f"LSH Core export: {stack['source']}", "", "Devices"]
     footprint = stack["footprint"]
     for device_key in selected_devices:
         device = project.devices[device_key]
@@ -184,77 +88,28 @@ def render_stack_report(project: ProjectConfig, selected_devices: Sequence[str])
                     f"{device_footprint['indicators']} indicators"
                 ),
                 (
-                    f"  state bytes: {device_footprint['packedStateBytes']}; "
-                    f"network slots: {device_footprint['networkClickSlots']}; "
-                    f"auto-off: {device_footprint['autoOffActuators']}; "
-                    f"pulse: {device_footprint['pulseActuators']}; "
+                    f"  state bytes: {device_footprint['packedStateBytes']}, "
+                    f"network slots: {device_footprint['networkClickSlots']}, "
+                    f"auto-off: {device_footprint['autoOffActuators']}, "
+                    f"pulse: {device_footprint['pulseActuators']}, "
                     f"interlock edges: {device_footprint['interlockEdges']}"
                 ),
                 (
                     "  estimated core dynamic bytes: "
                     f"{device_footprint['estimatedCoreDynamicBytes']}"
                 ),
-                "  bridge flags:",
-            ],
+            ]
         )
+        serial = stack["controllers"][device_key]["serial"]
+        lines.append(f"  serial: {serial['codec']}, {serial['baud']} baud")
+
+    if stack["networkClicks"]:
+        lines.append("Network clicks needing an action in the launcher")
         lines.extend(
-            f"    {flag}" for flag in bridge_devices[device_key]["platformioBuildFlags"]
+            f"- {click['device']} button {click['buttonId']} {click['clickType']}"
+            for click in stack["networkClicks"]
         )
-
-    coordinator = stack["coordinator"]
-    lines.extend(
-        [
-            "",
-            "Coordinator",
-            f"- devices: {len(coordinator['systemConfig']['devices'])}",
-            f"- exact subscriptions: {len(coordinator['subscriptions'])}",
-        ],
-    )
-
-    unmapped_clicks = coordinator["unmappedNetworkClicks"]
-    if unmapped_clicks:
-        lines.append("- unmapped network clicks needing coordinator actions:")
-        lines.extend(
-            (f"  {click['device']} button {click['buttonId']} {click['clickType']}")
-            for click in unmapped_clicks
-        )
-    else:
-        lines.append("- unmapped network clicks: none")
-
     return "\n".join(lines) + "\n"
-
-
-def _device_stack_export(
-    project: ProjectConfig,
-    device: DeviceConfig,
-    mqtt_protocol: str,
-) -> dict[str, Any]:
-    """Build all exported stack sections for one controller profile."""
-    return {
-        "key": device.key,
-        "bridge": {
-            "deviceName": device.device_name,
-            "platformioBuildFlags": _bridge_build_flags(project, device, mqtt_protocol),
-            "topics": _bridge_topics(device.device_name),
-        },
-        "controller": _controller_contract(device),
-        "coordinator": {
-            "device": {"name": device.device_name},
-            "unmappedNetworkClicks": _network_click_placeholders(device),
-        },
-        "footprint": _footprint(device),
-    }
-
-
-def _stack_mqtt_protocol(
-    project: ProjectConfig,
-    devices: Sequence[DeviceConfig],
-) -> str:
-    """Return the MQTT payload protocol that keeps bridge and coordinator aligned."""
-    uses_msgpack = any(
-        "CONFIG_MSG_PACK" in _define_map(project, device) for device in devices
-    )
-    return "msgpack" if uses_msgpack else "json"
 
 
 def _controller_contract(device: DeviceConfig) -> dict[str, object]:
@@ -273,18 +128,30 @@ def _controller_contract(device: DeviceConfig) -> dict[str, object]:
     }
 
 
-def _define_map(project: ProjectConfig, device: DeviceConfig) -> dict[str, str | None]:
-    """Return merged PlatformIO defines keyed by macro name."""
-    return {define.name: define.value for define in merged_defines(project, device)}
-
-
-def _bridge_build_flags(
-    project: ProjectConfig,
-    device: DeviceConfig,
-    mqtt_protocol: str,
-) -> list[str]:
-    """Return per-device lsh-bridge PlatformIO build flags."""
-    defines = _define_map(project, device)
+def _serial_contract(project: ProjectConfig, device: DeviceConfig) -> dict[str, object]:
+    """Report the effective heartbeat, including the firmware's derived timeout."""
+    fields = (
+        ("baud", "CONFIG_COM_SERIAL_BAUD", 250000),
+        ("timeoutMs", "CONFIG_COM_SERIAL_TIMEOUT_MS", 5),
+        ("bootRetryMs", "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS", 250),
+        ("frameIdleTimeoutMs", "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS", None),
+        ("maxRxBytesPerLoop", "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP", None),
+    )
+    # PlatformIO also passes raw flags to the compiler. A second board cannot
+    # infer their precedence or evaluate C++ expressions from the typed export.
+    flags = " ".join(raw_build_flags(project, device))
+    for macro in re.findall(r"(?:^|\s)-[DU]\s*(CONFIG_\w+)", flags):
+        if macro in {
+            "CONFIG_MSG_PACK",
+            "CONFIG_PING_INTERVAL_MS",
+            "CONFIG_CONNECTION_TIMEOUT_MS",
+            *(name for _, name, _ in fields),
+        }:
+            fail(
+                f"devices.{device.key}: raw {macro} in advanced.build_flags. "
+                f"Use {SEMANTIC_DEFINE_HINTS[macro]} so the Bridge uses the same value."
+            )
+    defines = {define.name: define.value for define in merged_defines(project, device)}
     ping = _uint_value(
         defines.get("CONFIG_PING_INTERVAL_MS", 10000), field="timing.ping_interval"
     )
@@ -297,119 +164,17 @@ def _bridge_build_flags(
             f"devices.{device.key}: stack export requires 0 < timing.ping_interval "
             f"< timing.connection_timeout <= {UINT16_MAX}."
         )
-    # Match the bridge's uint8_t topic storage including separator and spare bytes.
-    longest_suffix = max(
-        map(
-            len,
-            (
-                TOPIC_SUFFIX_INPUT,
-                TOPIC_SUFFIX_CONF,
-                TOPIC_SUFFIX_STATE,
-                TOPIC_SUFFIX_EVENTS,
-                TOPIC_SUFFIX_BRIDGE,
-            ),
-        )
-    )
-    max_name = UINT8_MAX - len(LSH_BASE_PATH) - longest_suffix - 5
-    if len(device.device_name.encode("utf-8")) > max_name:
-        fail(
-            f"devices.{device.key}.name exceeds {max_name} bytes for the "
-            "generated bridge MQTT topics."
-        )
-    bridge_defines = [
-        DefineValue("CONFIG_MAX_ACTUATORS", _uint_literal(len(device.actuators))),
-        DefineValue("CONFIG_MAX_BUTTONS", _uint_literal(len(device.clickables))),
-        DefineValue(
-            "CONFIG_MAX_NAME_LENGTH",
-            _uint_literal(len(device.device_name.encode("utf-8"))),
-        ),
-        DefineValue("CONFIG_MQTT_TOPIC_BASE", _quoted(LSH_BASE_PATH.rstrip("/"))),
-        DefineValue("CONFIG_MQTT_TOPIC_INPUT", _quoted(TOPIC_SUFFIX_INPUT)),
-        DefineValue("CONFIG_MQTT_TOPIC_STATE", _quoted(TOPIC_SUFFIX_STATE)),
-        DefineValue("CONFIG_MQTT_TOPIC_CONF", _quoted(TOPIC_SUFFIX_CONF)),
-        DefineValue("CONFIG_MQTT_TOPIC_EVENTS", _quoted(TOPIC_SUFFIX_EVENTS)),
-        DefineValue("CONFIG_MQTT_TOPIC_BRIDGE", _quoted(TOPIC_SUFFIX_BRIDGE)),
-        DefineValue("CONFIG_MQTT_TOPIC_SERVICE", _quoted(SERVICE_TOPIC)),
-        DefineValue(
-            "CONFIG_MQTT_QOS_DEVICE_COMMANDS",
-            _uint_literal(BRIDGE_QOS_POLICY["deviceCommands"]),
-        ),
-        DefineValue(
-            "CONFIG_MQTT_QOS_SERVICE_COMMANDS",
-            _uint_literal(BRIDGE_QOS_POLICY["serviceCommands"]),
-        ),
-        DefineValue(
-            "CONFIG_MQTT_QOS_CONF",
-            _uint_literal(BRIDGE_QOS_POLICY["confPublishes"]),
-        ),
-        DefineValue(
-            "CONFIG_MQTT_QOS_STATE",
-            _uint_literal(BRIDGE_QOS_POLICY["statePublishes"]),
-        ),
-        DefineValue(
-            "CONFIG_MQTT_QOS_EVENTS",
-            _uint_literal(BRIDGE_QOS_POLICY["eventsPublishes"]),
-        ),
-        DefineValue(
-            "CONFIG_MQTT_QOS_BRIDGE",
-            _uint_literal(BRIDGE_QOS_POLICY["bridgePublishes"]),
-        ),
-    ]
 
-    for core_define, bridge_define in CORE_TO_BRIDGE_DEFINE_MAP.items():
-        value = defines.get(core_define, CORE_DEFAULT_TIMING_DEFINES.get(core_define))
-        if value is not None:
-            bridge_defines.append(
-                DefineValue(
-                    bridge_define,
-                    _uint_literal(value, field=f"devices.{device.key}: {core_define}"),
-                )
-            )
-
-    if "CONFIG_MSG_PACK" in defines:
-        bridge_defines.append(DefineValue("CONFIG_MSG_PACK_ARDUINO"))
-    if mqtt_protocol == "msgpack":
-        bridge_defines.append(DefineValue("CONFIG_MSG_PACK_MQTT"))
-
-    return [render_escaped_build_flag_define(define) for define in bridge_defines]
-
-
-def _coordinator_subscriptions(
-    devices: Sequence[DeviceConfig],
-) -> dict[str, dict[str, int]]:
-    """Return exact coordinator MQTT subscriptions for the selected devices."""
-    subscriptions: dict[str, dict[str, int]] = {}
-    for device in devices:
-        prefix = f"{LSH_BASE_PATH}{device.device_name}"
-        subscriptions[f"{prefix}/{TOPIC_SUFFIX_CONF}"] = {
-            "qos": COORDINATOR_SUBSCRIPTION_QOS[TOPIC_SUFFIX_CONF],
-        }
-        subscriptions[f"{prefix}/{TOPIC_SUFFIX_STATE}"] = {
-            "qos": COORDINATOR_SUBSCRIPTION_QOS[TOPIC_SUFFIX_STATE],
-        }
-        subscriptions[f"{prefix}/{TOPIC_SUFFIX_EVENTS}"] = {
-            "qos": COORDINATOR_SUBSCRIPTION_QOS[TOPIC_SUFFIX_EVENTS],
-        }
-        subscriptions[f"{prefix}/{TOPIC_SUFFIX_BRIDGE}"] = {
-            "qos": COORDINATOR_SUBSCRIPTION_QOS[TOPIC_SUFFIX_BRIDGE],
-        }
-        subscriptions[f"{HOMIE_BASE_PATH}{device.device_name}/$state"] = {
-            "qos": COORDINATOR_SUBSCRIPTION_QOS["homieState"],
-        }
-    return subscriptions
-
-
-def _bridge_topics(device_name: str) -> dict[str, str]:
-    """Return the concrete LSH MQTT topics used by one bridge/device pair."""
-    prefix = f"{LSH_BASE_PATH}{device_name}"
-    return {
-        "input": f"{prefix}/{TOPIC_SUFFIX_INPUT}",
-        "conf": f"{prefix}/{TOPIC_SUFFIX_CONF}",
-        "state": f"{prefix}/{TOPIC_SUFFIX_STATE}",
-        "events": f"{prefix}/{TOPIC_SUFFIX_EVENTS}",
-        "bridge": f"{prefix}/{TOPIC_SUFFIX_BRIDGE}",
-        "service": SERVICE_TOPIC,
+    serial: dict[str, object] = {
+        "codec": "msgpack" if "CONFIG_MSG_PACK" in defines else "json",
+        "pingIntervalMs": ping,
+        "connectionTimeoutMs": timeout,
     }
+    for field, name, default in fields:
+        value = defines.get(name, default)
+        if value is not None:
+            serial[field] = _uint_value(value, field=f"devices.{device.key}: {name}")
+    return serial
 
 
 def _network_click_placeholders(device: DeviceConfig) -> list[dict[str, object]]:
@@ -464,16 +229,6 @@ def _footprint(device: DeviceConfig) -> dict[str, int]:
             packed_state_bytes + auto_off_bytes + pulse_bytes + network_click_bytes
         ),
     }
-
-
-def _quoted(value: str) -> str:
-    """Return a quoted C preprocessor string literal."""
-    return f'"{value}"'
-
-
-def _uint_literal(value: object, *, field: str = "value") -> str:
-    """Render a non-negative integer-like value as a C++ unsigned literal."""
-    return f"{_uint_value(value, field=field)}U"
 
 
 def _uint_value(value: object, *, field: str) -> int:

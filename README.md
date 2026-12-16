@@ -1,23 +1,25 @@
-# lsh-core: Controller Firmware for Labo Smart Home
+# Labo Smart Home · Core
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core-dark.webp">
+  <img align="right" width="100" height="100" alt="" src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp">
+</picture>
 
 [![PlatformIO Registry](https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg)](https://registry.platformio.org/libraries/labodj/lsh-core)
 [![CI](https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/labodj/lsh-core/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&sort=semver)](https://github.com/labodj/lsh-core/releases/latest)
 
-**[Start with Labo Smart Home](https://github.com/labodj/labo-smart-home#quick-start)**
-· [Command reference](https://github.com/labodj/labo-smart-home/blob/main/COMMANDS.md)
+**[Build one light](#first-build)** ·
+[Use the optional wizard](https://github.com/labodj/labo-smart-home#quick-start) ·
+[Edit the wiring](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md)
 
-Use `lsh-core` to make a wired button switch a relay on the controller, even when the
-network is down. The LSH launcher installs this library automatically.
+A button can switch a relay on the controller alone. The local loop also works when the
+network is down. `lsh-core` turns a small TOML file into a static controller profile at
+build time.
 
-**Try one light.** In the guided setup choose `panel`, add `light` on `R0` and map
-`wall_button` on `A0` to it. Check those example pins against your board in
-`core/lsh_devices.toml`. Run `python lsh-stack.pyz setup` in the installation folder.
-After a separate USB upload, a short press toggles the relay locally.
-
-The generator turns TOML into a static controller profile before compilation. For a
-controller-only project see
-[First build](https://github.com/labodj/lsh-core#first-build).
+**Changing a switch?** In `lsh_devices.toml`, find the button by name or pin. For a
+simple toggle, edit `short` to point to a different actuator key and build the same
+controller. Keep `lsh_devices.lock.toml` alongside your configuration.
 
 ## What lsh-core Owns
 
@@ -34,46 +36,56 @@ physical panel does not depend on those layers for its local loop.
 
 ## What You Need
 
-For the documented controller path:
+Use PlatformIO with Python 3.11 or newer and an Arduino-compatible AVR target. The first
+example uses a Controllino Maxi. Match the pin labels to your own board. Compiling is
+possible without hardware. The first build needs internet access to install the pinned
+packages.
 
-- PlatformIO
-- Python 3.11 or newer for the TOML generator
-- an Arduino-compatible AVR target; Controllino Maxi is documented in the most detail
-- an ESP32 running `lsh-bridge` if you want MQTT/Homie integration
-- an MQTT broker plus the LSH coordinator or Node-RED logic layer for distributed
-  behavior
-
-The library is optimized for static device topology. If your project needs devices to
-appear and disappear at runtime, plan for additional runtime orchestration outside
-`lsh-core`.
+The ESP32 Bridge is optional. Add it for MQTT/Homie. To coordinate multiple controllers,
+run LSH Logic in Node-RED or the standalone Coordinator.
 
 ## First Build
 
-To build the bundled example, open a terminal at the root of an
-[`lsh-core` checkout](https://github.com/labodj/lsh-core) and run:
+Copy the
+[one-button folder](https://github.com/labodj/lsh-core/tree/main/examples/one-button) to
+your project directory. Open that copy in PlatformIO and select **Build**. From a source
+checkout, the equivalent command is
 
 ```bash
-platformio run -d examples/multi-device-project -e J1_release
+platformio run -d examples/one-button
 ```
 
-A successful build writes
-`examples/multi-device-project/.pio/build/J1_release/firmware.hex`. For the variant with
-network-click support, change the environment to `J2_release`.
+Look for `.pio/build/kitchen_release/firmware.hex` inside the example. The button on A0
+targets R0. Change `short = "ceiling"` to `short = "desk"` under
+`[devices.kitchen.buttons.door]` and build again to target R1. The controller keeps its
+Bridge serial port available. Upload is a separate step.
 
-For the stack-level bring-up sequence around this example, use the
-[`labo-smart-home` getting started guide](https://github.com/labodj/labo-smart-home/blob/main/GETTING_STARTED.md).
+For multiple controllers, see the
+[two-controller project](https://github.com/labodj/lsh-core/tree/main/examples/multi-device-project).
+Run `platformio run -d examples/multi-device-project -e J1_release` from the checkout.
+`J2_release` adds a network click with local fallback.
+
+[Reopen an existing project](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md#reopen-a-project)
+to edit the same file and keep its IDs.
 
 ## Create a Consumer Project
 
-For a controller on its own, download the launcher from the
+The copied folder above is already a standalone project. For a guided start, download
+the launcher from the
 [LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start). In the
 directory containing `lsh-stack.pyz`, run:
 
 ```bash
-python lsh-stack.pyz new-core my-lsh-core
+python lsh-stack.pyz new my-lsh-core
 cd my-lsh-core
-platformio run -e core_panel
+python lsh-stack.pyz setup
+python lsh-stack.pyz core list
 ```
+
+Keep `lsh_devices.lock.toml` alongside the topology. You can stop after the local test.
+The Bridge UART remains reserved. To expand the same project later, preview
+`python lsh-stack.pyz bridge add --dry-run`, run `python lsh-stack.pyz bridge add` and
+repeat `setup`.
 
 The new project uses the PlatformIO Registry. Edit its `lsh_devices.toml` to match your
 wiring and rebuild. The output is `.pio/build/core_panel/firmware.hex`. For an existing
@@ -103,7 +115,7 @@ auto_off = "30m"
 [devices.kitchen.buttons.door]
 pin = "A0"
 short = "ceiling"
-long = { after = "900ms", action = "off", target = "ceiling" }
+long = { after = "900ms", action = "off", targets = "ceiling" }
 super_long = { after = "2s", action = "all_off" }
 
 [devices.kitchen.indicators.ceiling_led]
@@ -207,9 +219,10 @@ describe newer work that has not been tagged yet.
 
 ## Building and Uploading
 
-From a standalone project created with `new-core`, run `platformio run -e core_panel` to
-build. When your wiring matches the profile and you have identified the target board,
-select its serial port for the upload:
+From a starter created with `new my-lsh-core --core`, run `platformio run -e core_panel`
+to build. For another name, find the environment with `python lsh-stack.pyz core list`.
+When your wiring matches the profile and you have identified the target board, select
+its serial port for the upload:
 
 ```bash
 platformio device list
@@ -233,7 +246,8 @@ From a checkout of this repository, use the example paths shown in
 Maintainers publish the library as a PlatformIO package only after the package smoke
 test has passed. That test packs the current checkout, verifies that the TOML generator
 and schema are present, rejects local cache/build directories and builds a temporary
-consumer project from the packed archive.
+consumer project from the packed archive. A manual **CI & Release** run performs the
+checks even on a tag. Only pushing a version tag starts publication in this workflow.
 
 Manual release commands:
 
@@ -246,5 +260,5 @@ platformio pkg publish --owner labodj --type library --no-interactive
 After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^4.0.7
+lib_deps = labodj/lsh-core @ ^5.0.0
 ```
