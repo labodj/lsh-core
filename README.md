@@ -1,21 +1,16 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core-dark.webp">
-    <img width="96" height="96" alt="" src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp">
-  </picture><br>
-  Labo Smart Home Core
-</h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)"
+  srcset="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core-dark.webp"
+><img width="96" height="96" alt=""
+  src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp"
+></picture><br>Labo Smart Home Core</h1>
 
 <p align="center">
-  <a href="https://registry.platformio.org/libraries/labodj/lsh-core">
-    <img alt="PlatformIO Registry" src="https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg">
-  </a>
-  <a href="https://github.com/labodj/lsh-core/actions/workflows/ci.yml">
-    <img alt="CI" src="https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main">
-  </a>
-  <a href="https://github.com/labodj/lsh-core/releases/latest">
-    <img alt="Latest Release" src="https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&amp;sort=semver">
-  </a>
+  <a href="https://registry.platformio.org/libraries/labodj/lsh-core"><img
+    alt="PlatformIO Registry" src="https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg"></a>
+  <a href="https://github.com/labodj/lsh-core/actions/workflows/ci.yml"><img
+    alt="CI" src="https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/labodj/lsh-core/releases/latest"><img
+    alt="Latest Release" src="https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&amp;sort=semver"></a>
 </p>
 
 **Control your lights without a network or server.** The Core runs on a wired
