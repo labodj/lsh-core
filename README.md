@@ -1,16 +1,29 @@
-# Labo Smart Home Core
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core-dark.webp">
+    <img width="96" height="96" alt="" src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp">
+  </picture><br>
+  Labo Smart Home Core
+</h1>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core-dark.webp">
-  <img align="right" width="84" height="84" alt="" src="https://raw.githubusercontent.com/labodj/lsh-core/main/assets/lsh-core.webp">
-</picture>
+<p align="center">
+  <a href="https://registry.platformio.org/libraries/labodj/lsh-core">
+    <img alt="PlatformIO Registry" src="https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg">
+  </a>
+  <a href="https://github.com/labodj/lsh-core/actions/workflows/ci.yml">
+    <img alt="CI" src="https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main">
+  </a>
+  <a href="https://github.com/labodj/lsh-core/releases/latest">
+    <img alt="Latest Release" src="https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&amp;sort=semver">
+  </a>
+</p>
 
-The Core is the part of [Labo Smart Home](https://github.com/labodj/labo-smart-home)
-that runs on a wired controller. It reads buttons and switches relays locally, so you
-can automate a whole room without a network or server.
+**Control your lights without a network or server.** The Core runs on a wired
+controller. It reads a wall button and switches a relay right there in the panel.
 
-Choose which light a button controls in `lsh_devices.toml`, a plain text file. You can
-also turn a light off after a set time or switch several lights with one press.
+In [Labo Smart Home](https://github.com/labodj/labo-smart-home), you choose which light
+a button controls in a text file called `lsh_devices.toml`. You can also switch several
+lights with one press or turn a light off after a set time.
 
 **[Build the example](#first-build)** ·
 [Use the setup wizard](https://github.com/labodj/labo-smart-home#quick-start) ·
@@ -148,16 +161,18 @@ shifter between controller `TX/RX` and ESP32 `RX/TX`.
 For the full panel-level layout, power topology and serviceability notes, read the
 [Labo Smart Home hardware overview](https://github.com/labodj/labo-smart-home/blob/main/HARDWARE_OVERVIEW.md).
 
-## Runtime Shape
+## How it works
 
-```text
-+------------+    serial    +------------+    MQTT    +--------------+
-| lsh-core   | <----------> | lsh-bridge | <--------> | coordinator  |
-| controller |              | ESP32      |            | or Node-RED  |
-+------------+              +------------+            +--------------+
-```
+A button press reaches the Core over a wire. The Core evaluates the action and switches
+the relay. The optional Bridge lets other applications follow those changes.
 
-Important invariants:
+<picture>
+  <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/labodj/labo-smart-home/main/assets/how-it-works-mobile.webp">
+  <img src="https://raw.githubusercontent.com/labodj/labo-smart-home/main/assets/how-it-works.webp"
+    alt="The Core switches a light locally. The optional Bridge adds MQTT.">
+</picture>
+
+### Controller behavior
 
 - topology is static between controller boots
 - generated resource counts define the exact actuator/button/indicator capacity
@@ -186,10 +201,6 @@ Use `fallback = "local"` when the button needs to act on the local controller to
 is available.
 
 ## Documentation
-
-[![PlatformIO Registry](https://badges.registry.platformio.org/packages/labodj/library/lsh-core.svg)](https://registry.platformio.org/libraries/labodj/lsh-core)
-[![CI](https://github.com/labodj/lsh-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/labodj/lsh-core/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/labodj/lsh-core?display_name=tag&sort=semver)](https://github.com/labodj/lsh-core/releases/latest)
 
 - [DOCS.md](https://github.com/labodj/lsh-core/blob/main/DOCS.md): repository
   documentation map
