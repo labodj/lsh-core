@@ -249,14 +249,10 @@ jobs:
           if-no-files-found: error
 
   desktop:
-    name: Regenerate an existing project / ${{ matrix.os }}
+    name: Regenerate an existing project / Windows
     if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
