@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import TYPE_CHECKING, Any
 
 from . import protocol_manifest as wire
-from .constants import UINT16_MAX
-from .doctor import SEMANTIC_DEFINE_HINTS
 from .errors import fail
-from .platformio import merged_defines, raw_build_flags
 from .profile import collect_static_profile_data
+from .public_schema import heartbeat_ms
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -35,7 +32,7 @@ def build_stack_config(
             )
         names[canonical_name] = device.key
     return {
-        "schema": "lsh-core-config/v1",
+        "schema": "lsh-core-config/v2",
         "source": str(project.source_path),
         "wire": {
             "major": wire.WIRE_PROTOCOL_MAJOR,
@@ -50,9 +47,6 @@ def build_stack_config(
             }
             for device in devices
         },
-        "networkClicks": [
-            click for device in devices for click in _network_click_placeholders(device)
-        ],
         "footprint": {device.key: _footprint(device) for device in devices},
     }
 
@@ -102,13 +96,12 @@ def render_stack_report(project: ProjectConfig, selected_devices: Sequence[str])
         )
         serial = stack["controllers"][device_key]["serial"]
         lines.append(f"  serial: {serial['codec']}, {serial['baud']} baud")
-
-    if stack["networkClicks"]:
-        lines.append("Network clicks needing an action in the launcher")
-        lines.extend(
-            f"- {click['device']} button {click['buttonId']} {click['clickType']}"
-            for click in stack["networkClicks"]
-        )
+        for button in stack["controllers"][device_key]["buttons"]:
+            lines.extend(
+                f"  network: {device_key}.{button['name']} {gesture} "
+                f"(button {button['id']})"
+                for gesture in button["networkClicks"]
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -121,7 +114,18 @@ def _controller_contract(device: DeviceConfig) -> dict[str, object]:
             for actuator in device.actuators
         ],
         "buttons": [
-            {"name": clickable.name, "id": clickable.clickable_id}
+            {
+                "name": clickable.name,
+                "id": clickable.clickable_id,
+                "networkClicks": [
+                    gesture
+                    for gesture, action in (
+                        ("long", clickable.long),
+                        ("super_long", clickable.super_long),
+                    )
+                    if action.enabled and action.network
+                ],
+            }
             for clickable in device.clickables
         ],
         "indicators": [{"name": indicator.name} for indicator in device.indicators],
@@ -130,76 +134,14 @@ def _controller_contract(device: DeviceConfig) -> dict[str, object]:
 
 def _serial_contract(project: ProjectConfig, device: DeviceConfig) -> dict[str, object]:
     """Report the effective heartbeat, including the firmware's derived timeout."""
-    fields = (
-        ("baud", "CONFIG_COM_SERIAL_BAUD", 250000),
-        ("timeoutMs", "CONFIG_COM_SERIAL_TIMEOUT_MS", 5),
-        ("bootRetryMs", "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS", 250),
-        ("frameIdleTimeoutMs", "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS", None),
-        ("maxRxBytesPerLoop", "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP", None),
-    )
-    # PlatformIO also passes raw flags to the compiler. A second board cannot
-    # infer their precedence or evaluate C++ expressions from the typed export.
-    flags = " ".join(raw_build_flags(project, device))
-    for macro in re.findall(r"(?:^|\s)-[DU]\s*(CONFIG_\w+)", flags):
-        if macro in {
-            "CONFIG_MSG_PACK",
-            "CONFIG_PING_INTERVAL_MS",
-            "CONFIG_CONNECTION_TIMEOUT_MS",
-            *(name for _, name, _ in fields),
-        }:
-            fail(
-                f"devices.{device.key}: raw {macro} in advanced.build_flags. "
-                f"Use {SEMANTIC_DEFINE_HINTS[macro]} so the Bridge uses the same value."
-            )
-    defines = {define.name: define.value for define in merged_defines(project, device)}
-    ping = _uint_value(
-        defines.get("CONFIG_PING_INTERVAL_MS", 10000), field="timing.ping_interval"
-    )
-    timeout = _uint_value(
-        defines.get("CONFIG_CONNECTION_TIMEOUT_MS", ping + 200),
-        field="timing.connection_timeout",
-    )
-    if not 0 < ping < timeout <= UINT16_MAX:
-        fail(
-            f"devices.{device.key}: stack export requires 0 < timing.ping_interval "
-            f"< timing.connection_timeout <= {UINT16_MAX}."
-        )
-
-    serial: dict[str, object] = {
-        "codec": "msgpack" if "CONFIG_MSG_PACK" in defines else "json",
+    defines = project.common_defines | device.defines
+    ping, timeout = heartbeat_ms(defines)
+    return {
+        "baud": defines.get("CONFIG_COM_SERIAL_BAUD", 250000),
+        "codec": "msgpack" if defines.get("CONFIG_MSG_PACK") else "json",
         "pingIntervalMs": ping,
         "connectionTimeoutMs": timeout,
     }
-    for field, name, default in fields:
-        value = defines.get(name, default)
-        if value is not None:
-            serial[field] = _uint_value(value, field=f"devices.{device.key}: {name}")
-    return serial
-
-
-def _network_click_placeholders(device: DeviceConfig) -> list[dict[str, object]]:
-    """List network clicks that still need coordinator-side actor targets."""
-    clicks: list[dict[str, object]] = []
-    for clickable in device.clickables:
-        if clickable.long.enabled and clickable.long.network:
-            clicks.append(
-                {
-                    "device": device.device_name,
-                    "buttonId": clickable.clickable_id,
-                    "button": clickable.name,
-                    "clickType": "long",
-                }
-            )
-        if clickable.super_long.enabled and clickable.super_long.network:
-            clicks.append(
-                {
-                    "device": device.device_name,
-                    "buttonId": clickable.clickable_id,
-                    "button": clickable.name,
-                    "clickType": "superLong",
-                }
-            )
-    return clicks
 
 
 def _footprint(device: DeviceConfig) -> dict[str, int]:
@@ -229,20 +171,3 @@ def _footprint(device: DeviceConfig) -> dict[str, int]:
             packed_state_bytes + auto_off_bytes + pulse_bytes + network_click_bytes
         ),
     }
-
-
-def _uint_value(value: object, *, field: str) -> int:
-    """Decode the unsigned C++ literal before comparing or exporting it."""
-    match = re.fullmatch(
-        r"(0[xX][0-9a-fA-F]+|0[bB][01]+|0[0-7]*|[1-9][0-9]*)"
-        r"(?:[uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?",
-        str(value).strip(),
-    )
-    if match is None:
-        fail(
-            f"{field} must be an unsigned C++ integer literal "
-            f"for stack export, got {value!r}."
-        )
-    digits = match[1]
-    base = 8 if digits.startswith("0") and digits.isdigit() else 0
-    return int(digits, base)

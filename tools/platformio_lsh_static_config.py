@@ -11,6 +11,11 @@ from typing import TYPE_CHECKING, Protocol, cast
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+if sys.version_info < (3, 11):  # noqa: UP036 - checked before type aliases
+    sys.exit(
+        "lsh-core needs PlatformIO running under Python 3.11 or newer. "
+        "Reinstall PlatformIO Core with a supported Python interpreter."
+    )
 
 CppDefine = str | tuple[str, str]
 MIN_INCLUDE_OPERAND_LENGTH = 3
@@ -192,13 +197,14 @@ config_path = Path(config_option)
 if not config_path.is_absolute():
     config_path = project_dir / config_path
 
-project = lsh_static_config.parse_project(config_path.resolve())
-requested_device = _get_option("custom_lsh_device")
-device_key = (
-    lsh_static_config.resolve_device_key(project, requested_device)
-    if requested_device is not None
-    else lsh_static_config.infer_device_from_env(project, env.subst("$PIOENV"))
+project = lsh_static_config.parse_project(
+    config_path.resolve(), project_dir=project_dir
 )
+requested_device = _get_option("custom_lsh_device")
+if requested_device is None:
+    message = "Set custom_lsh_device to the local key from [devices.<key>]."
+    raise RuntimeError(message)
+device_key = lsh_static_config.resolve_device_key(project, requested_device)
 device = project.devices[device_key]
 
 lsh_static_config.generate(project, [device_key], check=False)

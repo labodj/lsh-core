@@ -385,38 +385,6 @@ void eraseNetworkClick(uint8_t clickableIndex, constants::ClickType clickType)
 }
 
 /**
- * @brief Checks if a pending network click has expired.
- *
- * If the click has expired, it is removed from the pending list as a side effect.
- *
- * @param clickableIndex The index of the clickable to check.
- * @param clickType The type of the pending click (long or super long).
- * @return true if the pending network click has expired, false otherwise.
- */
-auto isNetworkClickExpired(uint8_t clickableIndex, constants::ClickType clickType) -> bool
-{
-    DP_CONTEXT();
-    using constants::timings::NETWORK_CLICK_ACK_TIMEOUT_MS;
-
-    auto *const entry = findActiveNetworkClick(clickableIndex, clickType);
-    if (entry == nullptr)
-    {
-        return true;
-    }
-
-    advanceActiveTimersTo(timeKeeper::getTime());
-    const uint16_t timeout =
-        isNetworkClickAcked(*entry) ? constants::timings::NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS : NETWORK_CLICK_ACK_TIMEOUT_MS;
-    if (entry->age_ms >= timeout)
-    {
-        eraseNetworkClick(clickableIndex, clickType);
-        return true;
-    }
-
-    return false;
-}
-
-/**
  * @brief Checks a specific pending network click for expiration or forced failover.
  *
  * If the timer has expired, or if `failover` is true, this function triggers the
@@ -510,16 +478,6 @@ void eraseNetworkClick(uint8_t clickableIndex, constants::ClickType clickType)
 {
     static_cast<void>(clickableIndex);
     static_cast<void>(clickType);
-}
-
-/**
- * @brief Reports every network click as expired when the feature is compiled out.
- */
-auto isNetworkClickExpired(uint8_t clickableIndex, constants::ClickType clickType) -> bool
-{
-    static_cast<void>(clickableIndex);
-    static_cast<void>(clickType);
-    return true;
 }
 
 /**

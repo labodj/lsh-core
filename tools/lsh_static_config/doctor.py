@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 from .constants import DEFAULT_LONG_CLICK_MS, DEFAULT_SUPER_LONG_CLICK_MS
 from .platformio import merged_defines
 from .presets import MAXI_PIN_BANKS
-from .values import format_duration
+from .public_click_actions import target_list
+from .values import expect_table, format_duration
 
 if TYPE_CHECKING:
     from .models import (
@@ -18,42 +19,9 @@ if TYPE_CHECKING:
         ClickAction,
         DeviceConfig,
         ProjectConfig,
+        TomlTable,
     )
 
-SEMANTIC_DEFINE_HINTS = {
-    "CONFIG_MSG_PACK": "features.codec",
-    "CONFIG_USE_FAST_CLICKABLES": "features.fast_buttons",
-    "CONFIG_USE_FAST_ACTUATORS": "features.fast_actuators",
-    "CONFIG_USE_FAST_INDICATORS": "features.fast_indicators",
-    "CONFIG_ACTUATOR_DEBOUNCE_TIME_MS": "timing.actuator_debounce",
-    "CONFIG_CLICKABLE_DEBOUNCE_TIME_MS": "timing.button_debounce",
-    "CONFIG_CLICKABLE_SCAN_INTERVAL_MS": "timing.scan_interval",
-    "CONFIG_CLICKABLE_LONG_CLICK_TIME_MS": "timing.long_click",
-    "CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS": "timing.super_long_click",
-    "CONFIG_LCNB_TIMEOUT_MS": "timing.network_click_timeout",
-    "CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS": "timing.network_click_ack_timeout",
-    "CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS": (
-        "timing.network_click_confirm_retry_timeout"
-    ),
-    "CONFIG_PING_INTERVAL_MS": "timing.ping_interval",
-    "CONFIG_CONNECTION_TIMEOUT_MS": "timing.connection_timeout",
-    "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS": "timing.bridge_boot_retry",
-    "CONFIG_BRIDGE_AWAIT_STATE_TIMEOUT_MS": "timing.bridge_state_timeout",
-    "CONFIG_DEBUG_SERIAL_BAUD": "serial.debug_baud",
-    "CONFIG_COM_SERIAL_BAUD": "serial.bridge_baud",
-    "CONFIG_COM_SERIAL_TIMEOUT_MS": "serial.timeout",
-    "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS": (
-        "serial.msgpack_frame_idle_timeout"
-    ),
-    "CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP": ("serial.max_rx_payloads_per_loop"),
-    "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP": "serial.max_rx_bytes_per_loop",
-    "CONFIG_COM_SERIAL_FLUSH_AFTER_SEND": "serial.flush_after_send",
-    "CONFIG_DELAY_AFTER_RECEIVE_MS": "timing.post_receive_delay",
-    "CONFIG_NETWORK_CLICK_CHECK_INTERVAL_MS": "timing.network_click_check_interval",
-    "CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS": "timing.auto_off_check_interval",
-    "CONFIG_LSH_BENCH": "features.bench",
-    "CONFIG_BENCH_ITERATIONS": "features.bench_iterations",
-}
 MIN_RECOMMENDED_CLICK_THRESHOLD_GAP_MS = 250
 
 
@@ -70,7 +38,6 @@ def diagnose_project(project: ProjectConfig) -> list[Diagnostic]:
     """Return non-fatal adoption and maintainability findings."""
     diagnostics: list[Diagnostic] = []
     _diagnose_lockfile(project, diagnostics)
-    _diagnose_semantic_define_overlap(project, diagnostics)
     for device in project.devices.values():
         _diagnose_fast_io(project, device, diagnostics)
         _diagnose_clicks(device, diagnostics)
@@ -103,14 +70,20 @@ def _timed_action(
 ) -> str:
     targets = click.targets
     if label == "super_long" and not click.steps:
-        candidates = outputs if click.click_type == "NORMAL" else targets
+        candidates = outputs if click.click_type == "ALL_OFF" else targets
         targets = [name for name in candidates if name in unprotected]
     local = _describe(outputs, targets, click.steps)
     if targets and not click.steps:
-        if label == "super_long":
+        if click.click_type == "ALL_OFF":
+            local = f"off all unprotected outputs, currently {local}"
+        elif label == "super_long":
             local = f"off {local}"
         elif click.click_type != "NORMAL":
             local = f"{click.click_type.removesuffix('_ONLY').lower()} {local}"
+        elif len(targets) == 1:
+            local = f"toggle {local}"
+        else:
+            local = f"switch together {local} (ON below half, OFF on ties or above)"
     if click.network:
         fallback = local if click.fallback == "LOCAL_FALLBACK" else "do nothing"
         return f"network, fallback: {fallback}"
@@ -139,37 +112,92 @@ def _relay_settings(relay: ActuatorConfig) -> str:
     return ", ".join(settings)
 
 
+def _source_name(raw: object, groups: TomlTable) -> str:
+    """Different groups can contain the same relays. Keep the written name."""
+    if isinstance(raw, dict):
+        if "scene" in raw:
+            return f" (scene {raw['scene']})"
+        raw = raw.get("targets")
+    names = raw if isinstance(raw, list) else [raw]
+    used = [name for name in names if isinstance(name, str) and name in groups]
+    return f" (group {', '.join(used)})" if used else ""
+
+
+def _threshold(label: str, click: ClickAction, raw: object, timing: TomlTable) -> str:
+    field = f"{label}_click"
+    if click.time_ms is None:
+        ms = DEFAULT_LONG_CLICK_MS if label == "long" else DEFAULT_SUPER_LONG_CLICK_MS
+        return f"after={format_duration(ms)} (default)"
+    if isinstance(raw, dict) and "after" in raw:
+        origin = "button override"
+    else:
+        scope = "device" if field in timing else "global"
+        origin = f"{scope} timing.{field}"
+    return f"after={format_duration(click.time_ms)} ({origin})"
+
+
+def _explain_button(
+    button: ClickableConfig,
+    outputs: dict[str, str],
+    unprotected: set[str],
+    groups: TomlTable,
+    device: DeviceConfig,
+) -> list[str]:
+    buttons = expect_table(device.source.get("buttons", {}), "buttons")
+    timing = expect_table(device.source.get("timing", {}), "timing")
+    source = expect_table(buttons.get(button.name, {}), button.name)
+    lines = [f"- {button.name} ({_pin_label(button.pin)}) id={button.clickable_id}"]
+    if button.short_enabled:
+        local = _describe(outputs, button.short_targets, button.short_steps)
+        if not button.short_steps:
+            local = f"toggle each {local}"
+        edge = "on press"
+        if button.long.enabled or button.super_long.enabled:
+            edge = "on release if no timed action fired"
+        lines.append(
+            f"  short={local}{_source_name(source.get('short'), groups)}"
+            f" [local, {edge}]"
+        )
+    for label, click in (("long", button.long), ("super_long", button.super_long)):
+        if click.enabled:
+            raw = source.get(label)
+            description = _timed_action(outputs, unprotected, label, click)
+            lines.append(
+                f"  {label}={description}{_source_name(raw, groups)} "
+                f"{_threshold(label, click, raw, timing)}"
+            )
+    if button.long.enabled and button.super_long.enabled:
+        lines.append("  A held press can trigger both long and super_long, in order.")
+    return lines
+
+
 def render_wiring(device: DeviceConfig) -> str:
     """Use the same resolved groups, scenes and protection flags as the emitter."""
     outputs = {a.name: f"{a.name} ({_pin_label(a.pin)})" for a in device.actuators}
     unprotected = {a.name for a in device.actuators if not a.protected}
-
+    groups = expect_table(device.source.get("groups", {}), "groups")
     title = device.key
     if device.device_name != device.key:
         title += f" ({device.device_name})"
     lines = [title]
+    for name, members in groups.items():
+        lines.append(f"- group {name} = {', '.join(target_list(members, name))}")
     for button in device.clickables:
-        lines.append(
-            f"- {button.name} ({_pin_label(button.pin)}) id={button.clickable_id}"
-        )
-        if button.short_enabled:
-            local = _describe(outputs, button.short_targets, button.short_steps)
-            lines.append(f"  short={local} [local]")
-        for label, click in (("long", button.long), ("super_long", button.super_long)):
-            if click.enabled:
-                description = _timed_action(outputs, unprotected, label, click)
-                if click.time_ms is not None:
-                    description += f" after={format_duration(click.time_ms)}"
-                lines.append(f"  {label}={description}")
+        lines.extend(_explain_button(button, outputs, unprotected, groups, device))
     lines.extend(
         f"- actuator {outputs[relay.name]} [{_relay_settings(relay)}]"
         for relay in device.actuators
     )
-    lines.extend(
-        f"- indicator {item.name} ({_pin_label(item.pin)}) when "
-        f"{item.mode.lower()}({', '.join(item.targets)})"
-        for item in device.indicators
-    )
+    indicators = expect_table(device.source.get("indicators", {}), "indicators")
+    for item in device.indicators:
+        raw = expect_table(indicators.get(item.name, {}), item.name).get("when")
+        # The mode table contains one key. Only label groups actually referenced.
+        targets = next(iter(raw.values())) if isinstance(raw, dict) else raw
+        lines.append(
+            f"- indicator {item.name} ({_pin_label(item.pin)}) when "
+            f"{item.mode.lower()}({', '.join(item.targets)})"
+            f"{_source_name(targets, groups)}"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -185,42 +213,18 @@ def _diagnose_lockfile(
             Diagnostic(
                 "warning",
                 str(project.settings.id_lock_file),
-                "automatic IDs are used; generate and commit this lockfile "
-                "to keep public wire IDs stable.",
+                "Some automatic IDs are used. Generate this lockfile and keep it "
+                "with the wiring file to preserve public IDs.",
             )
         )
     diagnostics.extend(
         Diagnostic(
             "info",
             path,
-            "ID is managed by lsh_devices.lock.toml.",
+            f"ID is managed by {project.settings.id_lock_file.name}.",
         )
         for path in project.auto_id_paths
     )
-
-
-def _diagnose_semantic_define_overlap(
-    project: ProjectConfig,
-    diagnostics: list[Diagnostic],
-) -> None:
-    """Point raw expert defines back to the public semantic option."""
-    for raw_define_path in project.raw_define_paths:
-        define_name = raw_define_path.rsplit(".", 1)[-1]
-        semantic_path = SEMANTIC_DEFINE_HINTS.get(define_name)
-        if semantic_path is None:
-            continue
-        if raw_define_path.startswith("devices."):
-            device_key = raw_define_path.split(".", 2)[1]
-            target_path = f"devices.{device_key}.{semantic_path}"
-        else:
-            target_path = semantic_path
-        diagnostics.append(
-            Diagnostic(
-                "info",
-                raw_define_path,
-                f"prefer {target_path} unless raw preprocessor text is needed.",
-            )
-        )
 
 
 def _diagnose_fast_io(

@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .constants import IDENTIFIER_RE
+from .emitter import write_text
 from .errors import fail
 from .formatter import _quote as _toml_string
 from .json_schema import default_vscode_schema_path, write_schema_for_project
-from .parser import parse_project_table
+from .parser import parse_project_table, read_config
 from .presets import MAXI_PIN_BANKS, PRESETS
+from .public_schema import SCHEMA_VERSION
 from .validation import validate_output_paths
 
 if TYPE_CHECKING:
@@ -36,7 +38,7 @@ class ScaffoldOptions:
 
 
 def render_scaffold(options: ScaffoldOptions) -> str:
-    """Render a small, valid, production-shaped schema v2 TOML profile."""
+    """Render a small, valid, production-shaped TOML profile."""
     _validate_options(options)
     device_name = (
         options.device_key if options.device_name is None else options.device_name
@@ -53,7 +55,7 @@ def render_scaffold(options: ScaffoldOptions) -> str:
             if options.write_schema
             else []
         ),
-        "schema_version = 2",
+        f"schema_version = {SCHEMA_VERSION}",
         f"preset = {_toml_string(options.preset)}",
         "",
         "[generator]",
@@ -80,12 +82,16 @@ def write_scaffold(path: Path, options: ScaffoldOptions) -> Path:
         for output in outputs:
             if output.exists() or output.is_symlink():
                 fail(f"{output} already exists; pass --force to overwrite it.")
+    elif path.exists() or path.is_symlink():
+        read_config(path)
     content = render_scaffold(options)
     project = parse_project_table(config_path, tomllib.loads(content))
+    if not path.exists() and project.settings.id_lock_file.exists():
+        fail("This folder already contains a Core ID lock. Start in a new folder.")
     if options.write_schema:
         validate_output_paths(project, default_vscode_schema_path(config_path))
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(content, encoding="utf-8")
+    write_text(config_path, content)
     if options.write_schema:
         write_schema_for_project(project)
     return config_path
@@ -187,8 +193,10 @@ def _append_indicators(
         )
         if index < len(relay_names):
             lines.append(f"when = {_toml_string(relay_names[index])}")
+        elif len(relay_names) >= MIN_GROUP_RELAYS:
+            lines.append('when = { any = "all_relays" }')
         else:
-            lines.append(f"when = {{ any = {_toml_array(relay_names)} }}")
+            lines.append(f"when = {_toml_string(relay_names[0])}")
 
 
 def _relay_pin(preset: str, index: int) -> str:

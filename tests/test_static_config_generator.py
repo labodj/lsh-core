@@ -11,7 +11,18 @@ from pathlib import Path
 
 import pytest
 
+from tests.host_cpp import run_cpp
 from tools import generate_lsh_static_config as gen
+from tools.lsh_static_config.action_calls import (
+    render_generated_actuator_action_helpers,
+)
+from tools.lsh_static_config.click_actions import (
+    render_direct_long_clicks,
+    render_direct_short_clicks,
+)
+from tools.lsh_static_config.click_scan import render_short_local_action
+from tools.lsh_static_config.profile import collect_static_profile_data
+from tools.lsh_static_config.runtime_paths import render_check_pulse_timers
 
 DEFAULT_ACTUATOR = """
 [devices.panel.actuators.relay]
@@ -53,7 +64,7 @@ def minimal_profile(parts: ProfileParts | None = None) -> str:
     """Build a small valid profile, with targeted override points."""
     profile = parts if parts is not None else ProfileParts()
     return f"""
-    schema_version = 2
+    schema_version = 3
     preset = "arduino-generic/json"
 
     [generator]
@@ -100,7 +111,7 @@ def test_formatter_preserves_escaped_control_characters() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         config_path = write_config(
             Path(tmpdir),
-            'schema_version=2\nnote="line\\nnext\\ttab\\rreturn\\bback\\fform\\u007fdel"',
+            'schema_version=3\nnote="line\\nnext\\ttab\\rreturn\\bback\\fform\\u007fdel"',
         )
 
         assert gen.format_config_file(config_path, check=False) is True
@@ -116,7 +127,7 @@ def test_formatter_preserves_dotted_table_keys() -> None:
     with tempfile.TemporaryDirectory() as tmpdir:
         config_path = write_config(
             Path(tmpdir),
-            'schema_version=2\n[devices."panel.one"]\nname="panel"',
+            'schema_version=3\n[devices."panel.one"]\nname="panel"',
         )
         before = tomllib.loads(config_path.read_text(encoding="utf-8"))
 
@@ -203,28 +214,13 @@ def test_generates_sparse_static_profile_without_runtime_tables() -> None:
     )
     assert "#define LSH_STATIC_CONFIG_MAX_ACTUATOR_ID 9" in static_header
     assert "#define LSH_STATIC_CONFIG_ACTIVE_NETWORK_CLICKS 1" in static_header
-    assert "actuator0_relay_a.setIndex(0U);" in static_header
-    assert "Actuators::actuators[0U] = &actuator0_relay_a;" in static_header
-    assert "setProtected" not in static_header
+    # AVR memory budget depends on precomputed payloads and inlined actions.
+    # Host fixtures exercise relay states, group decisions and press timing.
     assert "DETAILS_JSON_PAYLOAD" in static_header
     assert "DETAILS_MSGPACK_PAYLOAD" in static_header
-    assert "button0_button_a.clickDetection<" in static_header
-    assert "900U, 1000U" in static_header
-    assert "getShortClickActuatorLinkCount" not in static_header
-    assert "auto getShortClickActuatorLink(uint8_t" not in static_header
-    assert "case 0U:" in static_header
-    assert "actuator0_relay_aActionToggle(actionNow)" in static_header
-    assert "actuator1_relay_bActionToggle(actionNow)" in static_header
-    assert "NetworkClicks::request(1U, constants::ClickType::LONG)" in static_header
+    assert "clickDetection<" in static_header
+    assert "getShortClickActuatorLink" not in static_header
     assert "setClickableLong" not in static_header
-    assert (
-        "auto computeIndicatorState(uint8_t indicatorIndex) noexcept -> bool"
-        in static_header
-    )
-    assert (
-        "return actuator0_relay_a.getState() && actuator1_relay_b.getState();"
-        in static_header
-    )
 
 
 def test_stack_config_export_bridges_toml_to_runtime_consumers() -> None:
@@ -255,7 +251,7 @@ def test_stack_config_export_bridges_toml_to_runtime_consumers() -> None:
         project = gen.parse_project(config_path)
 
     stack = gen.build_stack_config(project, ["panel"])
-    assert stack["schema"] == "lsh-core-config/v1"
+    assert stack["schema"] == "lsh-core-config/v2"
     assert stack["wire"] == {
         "major": 3,
         "deviceDetails": 1,
@@ -269,15 +265,10 @@ def test_stack_config_export_bridges_toml_to_runtime_consumers() -> None:
     assert serial["baud"] == expected_baud
     assert stack["controllers"]["panel"]["deviceName"] == "Panel"
     assert stack["controllers"]["panel"]["actuators"] == [{"name": "relay", "id": 1}]
-    assert stack["controllers"]["panel"]["buttons"] == [{"name": "button", "id": 7}]
-    assert stack["networkClicks"] == [
-        {
-            "device": "Panel",
-            "buttonId": 7,
-            "button": "button",
-            "clickType": "long",
-        },
+    assert stack["controllers"]["panel"]["buttons"] == [
+        {"name": "button", "id": 7, "networkClicks": ["long"]}
     ]
+    assert "networkClicks" not in stack
     assert stack["footprint"]["panel"]["packedStateBytes"] == 1
     assert stack["footprint"]["panel"]["networkClickSlots"] == 1
 
@@ -296,12 +287,12 @@ def test_stack_report_is_human_readable() -> None:
     assert "baud" in report
 
 
-def test_public_schema_v2_keeps_simple_profiles_readable() -> None:
-    """Schema v2 exposes presets, named resources, pin aliases and action words."""
+def test_preset_and_explicit_device_settings() -> None:
+    """Resolve board defaults and local settings in the same profile."""
     explicit_wall_id = 9
     explicit_long_click_ms = 900
     toml_text = """
-    schema_version = 2
+    schema_version = 3
     preset = "controllino-maxi/fast-msgpack"
 
     [generator]
@@ -405,8 +396,8 @@ def test_public_schema_v2_keeps_simple_profiles_readable() -> None:
     )
 
 
-def test_groups_scenes_pulse_and_interlocks_are_static() -> None:
-    """Declarative QoL aliases lower into direct generated actuator wrappers."""
+def test_groups_scenes_pulse_and_interlocks_are_static(tmp_path: Path) -> None:
+    """Exercise real scene, interlock and pulse behavior with simulated relay pins."""
     pulse_ms = 300
     actuators = """
     [devices.panel.actuators.relay_a]
@@ -440,21 +431,25 @@ def test_groups_scenes_pulse_and_interlocks_are_static() -> None:
     short = "main_lights"
     long = { scene = "night", after = "500ms" }
     super_long = "main_lights"
+
+    [devices.panel.buttons.door]
+    id = 2
+    pin = "10"
+    short = { scene = "night" }
     """
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        config_path = write_config(
-            Path(tmpdir),
-            minimal_profile(
-                ProfileParts(
-                    extra_sections=extra_sections,
-                    actuators=actuators,
-                    clickables=clickables,
-                ),
+    config_path = write_config(
+        tmp_path,
+        minimal_profile(
+            ProfileParts(
+                extra_sections=extra_sections,
+                actuators=actuators,
+                clickables=clickables,
             ),
-        )
-        project = gen.parse_project(config_path)
-        files = gen.generated_files(project, ["panel"])
+        ),
+    )
+    project = gen.parse_project(config_path)
+    files = gen.generated_files(project, ["panel"])
 
     device = project.devices["panel"]
     assert device.actuators[0].interlock_targets == ["relay_b"]
@@ -475,36 +470,20 @@ def test_groups_scenes_pulse_and_interlocks_are_static() -> None:
         "static uint16_t pulseRemaining_ms[CONFIG_PULSE_STORAGE_CAPACITY]"
         in static_header
     )
-    assert "static uint8_t activePulseActuators = 0U;" in static_header
-    assert (
-        "auto checkPulseTimers(uint16_t elapsed_ms) noexcept -> bool" in static_header
+    # Keep one RAM allocation per pulse relay. Check the actual transitions
+    # instead of matching the spelling of the generated setters and conditions.
+    data = collect_static_profile_data(device)
+    helpers = [
+        *render_generated_actuator_action_helpers(device, data.actuator_indexes),
+        *render_direct_short_clicks(device, data),
+        *render_direct_long_clicks(device, data),
+        *render_check_pulse_timers(device),
+    ]
+    (tmp_path / "actions.hpp").write_text("\n".join(helpers), encoding="utf-8")
+    (tmp_path / "scan.hpp").write_text(
+        "\n".join(render_short_local_action(device, data, 1)), encoding="utf-8"
     )
-    assert "actuator1_relay_bActionSet(false, actionNow);" in static_header
-    assert "actuator0_relay_aActionSet(false, actionNow);" in static_header
-    assert "if (actuator1_relay_b.getState())" in static_header
-    assert "if (actuator0_relay_a.getState())" in static_header
-    assert "return anyActuatorChangedState;" in static_header
-    assert (
-        "static_assert(300U >= constants::timings::ACTUATOR_DEBOUNCE_TIME_MS"
-        in static_header
-    )
-    assert "pulseRemaining_ms[0U] = 300U;" in static_header
-    assert "static constexpr uint16_t PULSE_OFF_RETRY_DELAY_MS = 1U;" in static_header
-    assert "pulseRemaining_ms[0U] = PULSE_OFF_RETRY_DELAY_MS;" in static_header
-    pulse_off_call = (
-        "anyActuatorChangedState |= "
-        "actuator2_door_strike.setStateStatic<2U>(false, actionNow);"
-    )
-    assert pulse_off_call in static_header
-    assert static_header.index(pulse_off_call) < static_header.index(
-        "if (pulseRemaining_ms[0U] != 0U && !actuator2_door_strike.getState())"
-    )
-    assert "actuator2_door_strikeActionSet(true, actionNow)" in static_header
-    assert (
-        "auto getActuatorIndex(const ::Actuator *actuator) noexcept -> uint8_t"
-        in static_header
-    )
-    assert "if (actuator == &actuator0_relay_a)" in static_header
+    run_cpp(tmp_path, "scene_actions")
 
 
 def test_direct_interlocks_must_be_explicitly_reciprocal() -> None:
@@ -645,7 +624,7 @@ def test_lockfile_quotes_dotted_device_keys() -> None:
     device_key = "panel.one"
     quoted_key = json.dumps(device_key)
     toml_text = f"""
-    schema_version = 2
+    schema_version = 3
     preset = "arduino-generic/json"
 
     [devices.{quoted_key}]
@@ -819,13 +798,15 @@ def test_formatter_compacts_simple_button_actions() -> None:
             minimal_profile(ProfileParts(clickables=clickables)),
         )
 
+        before = tomllib.loads(config_path.read_text(encoding="utf-8"))
         assert gen.format_config_file(config_path, check=False) is True
 
         formatted = config_path.read_text(encoding="utf-8")
+        assert tomllib.loads(formatted) == before
         assert "[devices]" not in formatted
         assert "[devices.panel.buttons]" not in formatted
-        assert 'short = "relay"' in formatted
-        assert 'long = "relay"' in formatted
+        assert 'short = { targets = ["relay"] }' in formatted
+        assert 'long = { targets = ["relay"] }' in formatted
         assert 'super_long = { action = "all_off" }' in formatted
 
 
@@ -857,9 +838,7 @@ def test_minimal_generated_code_matches_golden_snippets() -> None:
             )
         )
     ]
-    expected_path = (
-        Path(__file__).parent / "golden" / ("minimal_schema_v2_static_snippets.txt")
-    )
+    expected_path = Path(__file__).parent / "golden" / ("minimal_static_snippets.txt")
     expected = expected_path.read_text(encoding="utf-8").splitlines()
     assert actual == expected
 
@@ -868,23 +847,23 @@ def test_minimal_generated_code_matches_golden_snippets() -> None:
     ("toml_text", "expected"),
     [
         (
-            "schema_version = 2.0",
-            "schema_version must be 2",
+            "schema_version = 3.0",
+            "schema_version must be 3",
         ),
-        ("schema_version = 1", "schema_version must be 2"),
+        ("schema_version = 1", "schema_version must be 3"),
         (
             """
-            schema_version = 2
+            schema_version = 3
             preset = "controllino-maxi/fast-msgpack"
 
             [devices.panel.actuators.relay]
             pni = "R0"
             """,
-            "pni is not a supported schema v2 field",
+            "pni is not a supported field",
         ),
         (
             """
-            schema_version = 2
+            schema_version = 3
             preset = "controllino-maxi/fast-msgpack"
 
             [devices.panel.actuators.relay]
@@ -898,7 +877,7 @@ def test_minimal_generated_code_matches_golden_snippets() -> None:
         ),
         (
             """
-            schema_version = 2
+            schema_version = 3
             preset = "controllino-maxi/fast-msgpack"
 
             [devices.panel.actuators.relay]
@@ -913,7 +892,7 @@ def test_minimal_generated_code_matches_golden_snippets() -> None:
         ),
     ],
 )
-def test_public_schema_v2_rejects_ambiguous_profiles(
+def test_public_schema_rejects_ambiguous_profiles(
     toml_text: str,
     expected: str,
 ) -> None:
@@ -927,19 +906,27 @@ def test_merges_defines_raw_flags_and_environment_names() -> None:
     [advanced]
     build_flags = ["-flto"]
 
+    [features]
+    codec = "msgpack"
+    fast_actuators = true
+
+    [timing]
+    button_debounce = "20ms"
+
     [advanced.defines]
-    CONFIG_MSG_PACK = true
-    CONFIG_USE_FAST_ACTUATORS = true
-    CONFIG_CLICKABLE_DEBOUNCE_TIME_MS = 20
     CONFIG_DISABLED_BY_DEFAULT = false
 
     [devices.panel.advanced]
     build_flags = ["-Wl,--gc-sections"]
 
+    [devices.panel.features]
+    codec = "json"
+    fast_buttons = true
+
+    [devices.panel.timing]
+    button_debounce = "30ms"
+
     [devices.panel.advanced.defines]
-    CONFIG_MSG_PACK = false
-    CONFIG_CLICKABLE_DEBOUNCE_TIME_MS = 30
-    CONFIG_USE_FAST_CLICKABLES = true
     CONFIG_CUSTOM_LABEL = "PANEL_A"
     """
 
@@ -966,7 +953,16 @@ def test_merges_defines_raw_flags_and_environment_names() -> None:
     assert "CONFIG_CLICKABLE_DEBOUNCE_TIME_MS=30" in defines
     assert "CONFIG_CUSTOM_LABEL=PANEL_A" in defines
     assert gen.raw_build_flags(project, device) == ["-flto", "-Wl,--gc-sections"]
-    assert gen.infer_device_from_env(project, "panel_release") == "panel"
+    assert gen.resolve_device_key(project, "PANEL") == "panel"
+    for selector in ("LSH_BUILD_PANEL", "panel_release"):
+        with pytest.raises(gen.ConfigError, match="Unknown lsh-core device"):
+            gen.resolve_device_key(project, selector)
+    assert (
+        gen.build_stack_config(project, ["panel"])["controllers"]["panel"]["serial"][
+            "codec"
+        ]
+        == "json"
+    )
 
 
 def test_custom_generated_header_names_emit_include_selector_defines() -> None:
@@ -1032,7 +1028,7 @@ def test_renders_extreme_static_profiles() -> None:
     id = 17
     pin = "7"
     default = true
-    auto_off = 255
+    auto_off = "255ms"
 
     [devices.panel.actuators.relay_c]
     id = 255
@@ -1045,7 +1041,7 @@ def test_renders_extreme_static_profiles() -> None:
     pin = "9"
     short = false
     long = { network = true, fallback = "do_nothing", after = "401ms" }
-    super_long = { network = true, action = "all_off", after = 1200 }
+    super_long = { network = true, action = "all_off", after = "1200ms" }
 
     [devices.panel.buttons.button_local]
     id = 2
@@ -1276,7 +1272,7 @@ def test_resource_names_are_independent_across_families() -> None:
                     ),
                 ),
             ),
-            "LSH_NETWORK_CLICKS is no longer supported",
+            "LSH_NETWORK_CLICKS is not supported",
         ),
         (
             minimal_profile(
@@ -1287,7 +1283,7 @@ def test_resource_names_are_independent_across_families() -> None:
                     """,
                 ),
             ),
-            "LSH_COMPACT_ACTUATOR_SWITCH_TIMES is no longer supported",
+            "LSH_COMPACT_ACTUATOR_SWITCH_TIMES is not supported",
         ),
         (
             minimal_profile(

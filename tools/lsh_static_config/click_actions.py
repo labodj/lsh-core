@@ -6,17 +6,16 @@ from typing import TYPE_CHECKING
 
 from .action_bodies import (
     render_bool_accumulator,
-    render_minority_on,
     render_switch_case_with_body,
-    render_u8_sum_declaration,
 )
 from .action_calls import (
-    render_action_step_calls,
+    render_long_action_calls,
     render_set_state_call,
     render_short_action_calls,
+    render_super_long_action_calls,
 )
 from .cpp import render_values_condition, u8
-from .topology import actuator_name_at, unprotected_actuator_indexes
+from .topology import unprotected_actuator_indexes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,34 +39,6 @@ def render_short_click_body(
     )
 
 
-def render_long_normal_body(
-    device: DeviceConfig,
-    links: Sequence[int],
-) -> list[str]:
-    """Render the generated NORMAL long-click action body."""
-    if not links:
-        return ["        return false;"]
-
-    state_terms = [
-        f"static_cast<uint8_t>({actuator_name_at(device, actuator_index)}.getState())"
-        for actuator_index in links
-    ]
-    cached_time = len(links) > 1
-    calls = [
-        render_set_state_call(
-            device,
-            actuator_index,
-            "stateToSet",
-            cached_time=cached_time,
-        )
-        for actuator_index in links
-    ]
-    lines = render_u8_sum_declaration("actuatorsLongOn", state_terms, group_toggle=True)
-    lines.append(f"        const bool stateToSet = {render_minority_on(len(links))};")
-    lines.extend(render_bool_accumulator(calls, with_cached_time=cached_time))
-    return lines
-
-
 def render_long_click_body(
     device: DeviceConfig,
     profile: StaticProfileData,
@@ -76,41 +47,11 @@ def render_long_click_body(
     indent: str = "        ",
 ) -> list[str]:
     """Render the direct long-click action body for one clickable."""
-    clickable = device.clickables[clickable_index]
-    step_sets = profile.long_step_sets[clickable_index]
-    if step_sets:
-        cached_time = sum(len(indexes) for _operation, indexes in step_sets) > 1
-        return render_bool_accumulator(
-            render_action_step_calls(device, step_sets, cached_time=cached_time),
-            indent=indent,
-            with_cached_time=cached_time,
-        )
-
-    links = profile.long_link_sets[clickable_index]
-    if clickable.long.click_type == "NORMAL":
-        body = render_long_normal_body(device, links)
-        if indent == "        ":
-            return body
-        return [
-            line.replace("        ", indent, 1) if line.startswith("        ") else line
-            for line in body
-        ]
-
-    state = "true" if clickable.long.click_type == "ON_ONLY" else "false"
-    cached_time = len(links) > 1
-    calls = [
-        render_set_state_call(
-            device,
-            actuator_index,
-            state,
-            cached_time=cached_time,
-        )
-        for actuator_index in links
-    ]
-    return render_bool_accumulator(
-        calls,
-        indent=indent,
-        with_cached_time=cached_time,
+    lines, calls = render_long_action_calls(
+        device, profile, clickable_index, indent=indent
+    )
+    return lines + render_bool_accumulator(
+        calls, indent=indent, with_cached_time=len(calls) > 1
     )
 
 
@@ -122,43 +63,11 @@ def render_super_long_click_body(
     indent: str = "        ",
 ) -> list[str]:
     """Render the direct super-long-click action body for one clickable."""
-    clickable = device.clickables[clickable_index]
-    step_sets = profile.super_long_step_sets[clickable_index]
-    if step_sets:
-        cached_time = sum(len(indexes) for _operation, indexes in step_sets) > 1
-        return render_bool_accumulator(
-            render_action_step_calls(device, step_sets, cached_time=cached_time),
-            indent=indent,
-            with_cached_time=cached_time,
-        )
-
-    if clickable.super_long.click_type == "NORMAL":
-        return [f"{indent}return turnOffUnprotectedActuators();"]
-
-    protected_indexes = {
-        actuator_index
-        for actuator_index, actuator in enumerate(device.actuators)
-        if actuator.protected
-    }
-    links = [
-        actuator_index
-        for actuator_index in profile.super_long_link_sets[clickable_index]
-        if actuator_index not in protected_indexes
-    ]
-    cached_time = len(links) > 1
-    calls = [
-        render_set_state_call(
-            device,
-            actuator_index,
-            "false",
-            cached_time=cached_time,
-        )
-        for actuator_index in links
-    ]
+    calls = render_super_long_action_calls(
+        device, profile, clickable_index, inline=False
+    )
     return render_bool_accumulator(
-        calls,
-        indent=indent,
-        with_cached_time=cached_time,
+        calls, indent=indent, with_cached_time=len(calls) > 1
     )
 
 
@@ -169,8 +78,9 @@ def render_direct_short_clicks(
     """Render direct short-click actions with no runtime topology lookup."""
     lines = ["auto runShortClick(uint8_t clickableIndex) noexcept -> bool", "{"]
     cases: list[tuple[int, list[str]]] = []
-    for clickable_index, links in enumerate(profile.short_link_sets):
-        if not links:
+    for clickable_index, clickable in enumerate(device.clickables):
+        # A scene has ordered steps but no direct target links.
+        if not clickable.short_enabled:
             continue
         cases.append(
             (
@@ -250,11 +160,14 @@ def render_direct_super_long_clicks(
     device: DeviceConfig,
     profile: StaticProfileData,
 ) -> list[str]:
-    """Render direct super-long actions while preserving NORMAL/SELECTIVE semantics."""
+    """Render a direct action only for buttons with a local operation."""
     lines = ["auto runSuperLongClick(uint8_t clickableIndex) noexcept -> bool", "{"]
     cases: list[tuple[int, list[str]]] = []
     for clickable_index, clickable in enumerate(device.clickables):
-        if not clickable.super_long.enabled:
+        if (
+            not clickable.super_long.enabled
+            or clickable.super_long.fallback == "DO_NOTHING"
+        ):
             continue
         cases.append(
             (
@@ -524,7 +437,7 @@ def render_is_clickable_configuration_valid(
         if clickable.super_long.enabled:
             if profile.super_long_step_sets[clickable_index]:
                 super_long_local = True
-            elif clickable.super_long.click_type == "NORMAL":
+            elif clickable.super_long.click_type == "ALL_OFF":
                 super_long_local = bool(unprotected_actuator_indexes(device))
             else:
                 super_long_local = any(

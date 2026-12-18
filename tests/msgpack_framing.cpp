@@ -45,7 +45,11 @@ int main()
     receiver.reset();
     assert(consume(MSGPACK_FRAME_END, 16U) == Result::Incomplete);
     assert(consume(0x04U, 17U) == Result::Incomplete);
-    receiver.resetIfIdle(27U, 10U);
+    receiver.resetIfIdle(21U, 5U);
+    assert(receiver.frameLength() == 1U);
+    receiver.resetIfIdle(22U, 0U);
+    assert(receiver.frameLength() == 1U);
+    receiver.resetIfIdle(22U, 5U);
     assert(receiver.frameLength() == 0U);
     assert(consume(0x05U, 28U) == Result::Incomplete);
     assert(consume(MSGPACK_FRAME_END, 29U) == Result::Incomplete);

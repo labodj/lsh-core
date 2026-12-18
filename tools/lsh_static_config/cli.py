@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """Parse command-line arguments for the generator CLI."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "config",
         nargs="?",
@@ -40,7 +40,17 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         action="append",
         help="device key to generate; defaults to all devices",
     )
+    parser.add_argument(
+        "--project-dir",
+        type=Path,
+        help="also check this PlatformIO project for evidence of a missing ID lock",
+    )
     action = parser.add_mutually_exclusive_group()
+    action.add_argument(
+        "--regenerate-ids",
+        action="store_true",
+        help="recreate a missing ID lock and all headers (wire IDs may change)",
+    )
     action.add_argument(
         "--check", action="store_true", help="fail if generated headers are stale"
     )
@@ -57,7 +67,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     action.add_argument(
         "--print-json-schema",
         action="store_true",
-        help="print the schema v2 JSON Schema and exit",
+        help="print the device JSON Schema and exit",
     )
     action.add_argument(
         "--print-project-json-schema",
@@ -116,7 +126,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="allow --init-config to overwrite an existing TOML file",
+        help="let --init-config replace a current TOML and its editor schema",
     )
     parser.add_argument(
         "--no-vscode-schema",
@@ -151,12 +161,12 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     action.add_argument(
         "--format-config",
         action="store_true",
-        help="rewrite the TOML file in canonical schema v2 order",
+        help="rewrite TOML in canonical order and discard comments (make a copy first)",
     )
     action.add_argument(
         "--check-format",
         action="store_true",
-        help="fail if the TOML file is not in canonical schema v2 order",
+        help="fail if the TOML file is not in canonical order",
     )
     return parser.parse_args(argv)
 
@@ -172,7 +182,13 @@ def main(argv: Sequence[str]) -> int:
         format_status = _handle_format(args, config_path)
         if format_status is not None:
             return format_status
-        project = parse_project(config_path)
+        if args.regenerate_ids and args.device:
+            fail("--regenerate-ids affects all devices. Omit --device.")
+        project = parse_project(
+            config_path,
+            regenerate_ids=args.regenerate_ids,
+            project_dir=args.project_dir,
+        )
         schema_status = _handle_project_schema_command(args, project)
         if schema_status is not None:
             return schema_status
@@ -265,7 +281,7 @@ def _dispatch_project_command(
     """Run the selected project-level command."""
     if args.list_devices:
         return _list_devices(project)
-    if args.print_platformio_defines:
+    if args.print_platformio_defines is not None:
         return _print_platformio_defines(project, args.print_platformio_defines)
     if args.doctor or args.doctor_json:
         findings = diagnose_project(project)

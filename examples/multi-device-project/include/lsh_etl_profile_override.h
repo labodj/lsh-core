@@ -2,9 +2,8 @@
  * @file    lsh_etl_profile_override.h
  * @author  Jacopo Labardi (labodj)
  * @brief   Example project-local ETL override hook for the bundled lsh-core example.
- * @details This header mirrors the historical `lsh-core` ETL policy and
- *          shows where a consumer project can keep toolchain-specific ETL
- *          choices without editing the library copy of `etl_profile.h`.
+ * @details Keep project-specific ETL settings here so library updates
+ *          can replace `etl_profile.h` without undoing those choices.
  *
  * Copyright 2026 Jacopo Labardi
  *

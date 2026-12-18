@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .configure import render_configure
 from .cpp import header_guard, render_banner, str_literal
 from .payloads import render_static_payload_arrays, render_static_payload_writer_helper
+from .platformio import merged_defines, raw_build_flags
 from .profile import collect_static_profile_data
 from .resource_macros import render_static_resource_macros
 from .static_accessors import render_static_config_accessors
@@ -96,6 +99,13 @@ def render_static_config_router(project: ProjectConfig) -> str:
 def render_device_config(device: DeviceConfig, project: ProjectConfig) -> str:
     """Render one device constants header."""
     lines = render_banner(device.config_include, project.source_path)
+    # Some settings (e.g. debounce) reach the compiler only via PlatformIO.
+    # Detect those edits in --check without copying private flags into a header.
+    defines = [(d.name, d.value) for d in merged_defines(project, device)]
+    inputs = json.dumps([defines, raw_build_flags(project, device)])
+    lines.append(
+        f"// PlatformIO settings SHA-256 {hashlib.sha256(inputs.encode()).hexdigest()}"
+    )
     guard = header_guard(device.config_include)
     lines.extend(
         [

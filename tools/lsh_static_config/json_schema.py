@@ -1,12 +1,12 @@
-"""JSON Schema for editor autocomplete of `lsh_devices.toml` schema v2."""
+"""JSON Schema for editor autocomplete of `lsh_devices.toml`."""
 
 from __future__ import annotations
 
 import json
-import tomllib
 from typing import TYPE_CHECKING, cast
 
 from .constants import (
+    BUILD_MACRO_RE,
     DURATION_UNIT,
     LONG_CLICK_TYPES,
     MAX_AUTO_OFF_MS,
@@ -16,14 +16,18 @@ from .constants import (
     UINT16_MAX,
     UINT32_MAX,
 )
-from .errors import fail
-from .parser import parse_project
+from .emitter import write_text
+from .parser import read_config
 from .presets import PRESETS
 from .public_schema import (
+    SCHEMA_VERSION,
     SERIAL_BUFFER_FLAG_MAP,
     SERIAL_INTEGER_LIMITS,
+    STANDARD_FIELDS,
     TIMING_DEFINE_MAP,
+    UNSUPPORTED_MACROS,
 )
+from .resources import MIN_INTERLOCK_GROUP_ACTUATORS
 from .validation import validate_output_paths
 
 if TYPE_CHECKING:
@@ -52,7 +56,7 @@ def project_schema(config_path: Path) -> JsonObject:
     editor can suggest the actual actuator, group and scene names authored in
     that project.
     """
-    root = _load_toml_table(config_path)
+    root, _ = read_config(config_path)
     devices_raw = root.get("devices")
     if not isinstance(devices_raw, dict):
         return schema()
@@ -85,11 +89,6 @@ def default_vscode_schema_path(config_path: Path) -> Path:
     return config_path.parent / ".vscode" / "lsh_devices.schema.json"
 
 
-def write_project_schema(config_path: Path, output_path: Path | None = None) -> Path:
-    """Write the project-specific schema and return the path used."""
-    return write_schema_for_project(parse_project(config_path), output_path)
-
-
 def write_schema_for_project(
     project: ProjectConfig, output_path: Path | None = None
 ) -> Path:
@@ -98,27 +97,13 @@ def write_schema_for_project(
     schema_path = output_path or default_vscode_schema_path(config_path)
     validate_output_paths(project, schema_path)
     schema_path.parent.mkdir(parents=True, exist_ok=True)
-    schema_path.write_text(project_schema_json(config_path), encoding="utf-8")
+    write_text(schema_path, project_schema_json(config_path))
     return schema_path
 
 
 def _schema_to_json(value: JsonObject) -> str:
     """Serialize JSON Schema in a stable, review-friendly layout."""
     return json.dumps(value, indent=2, sort_keys=True) + "\n"
-
-
-def _load_toml_table(path: Path) -> TomlTable:
-    """Load raw TOML for editor-schema extraction."""
-    try:
-        with path.open("rb") as file_obj:
-            root = tomllib.load(file_obj)
-    except (OSError, UnicodeError) as exc:
-        fail(f"Cannot read {path}: {exc}")
-    except tomllib.TOMLDecodeError as exc:
-        fail(f"Invalid TOML in {path}: {exc}")
-    if not isinstance(root, dict):
-        fail("root must be a TOML table.")
-    return cast("TomlTable", root)
 
 
 def _root_schema(devices_schema: JsonObject) -> JsonObject:
@@ -131,7 +116,7 @@ def _root_schema(devices_schema: JsonObject) -> JsonObject:
         "additionalProperties": False,
         "required": ["schema_version", "devices"],
         "properties": {
-            "schema_version": {"const": 2},
+            "schema_version": {"type": "integer", "const": SCHEMA_VERSION},
             "preset": {"enum": sorted(PRESETS)},
             "generator": _generator_schema(),
             "controller": _controller_schema(),
@@ -141,26 +126,6 @@ def _root_schema(devices_schema: JsonObject) -> JsonObject:
             "advanced": _advanced_schema(),
             "devices": devices_schema,
         },
-    }
-
-
-def _duration_schema() -> JsonObject:
-    """Return a duration schema that accepts zero milliseconds."""
-    return {
-        "oneOf": [
-            {"type": "integer", "minimum": 0},
-            {"type": "string", "pattern": rf"^\s*\d+\s*{DURATION_UNIT}\s*$"},
-        ]
-    }
-
-
-def _positive_duration_schema() -> JsonObject:
-    """Return a duration schema that rejects zero milliseconds."""
-    return {
-        "oneOf": [
-            {"type": "integer", "minimum": 1},
-            {"type": "string", "pattern": rf"^\s*0*[1-9]\d*\s*{DURATION_UNIT}\s*$"},
-        ]
     }
 
 
@@ -185,12 +150,6 @@ def _target_value_schema(values: tuple[str, ...] | None = None) -> JsonObject:
             },
         ]
     }
-
-
-def _target_item_schema(target_value: JsonObject) -> JsonObject:
-    """Return the scalar branch from a target string-or-list schema."""
-    target_choices = cast("list[object]", target_value["oneOf"])
-    return cast("JsonObject", target_choices[0])
 
 
 def _click_action_schema(
@@ -248,26 +207,11 @@ def _click_action_schema(
                     "properties": {"fallback": {"const": "do_nothing"}},
                 }
             )
-        compact = target_value
         if kind == "super_long":
             choices.append(
                 {"required": ["action"], "properties": {"action": {"const": "all_off"}}}
             )
-            # A relay named all_off requires an explicit targets field, or a list.
-            allowed = _target_item_schema(target_value).get("enum")
-            if isinstance(allowed, list):
-                names = set(allowed)
-                if "all_off" in names:
-                    names.remove("all_off")
-                else:
-                    names.add("all_off")
-                compact = {
-                    "oneOf": [
-                        _target_name_schema(tuple(names)),
-                        cast("list[object]", target_value["oneOf"])[1],
-                    ]
-                }
-        result[kind] = {"oneOf": [{"const": False}, compact, form]}
+        result[kind] = {"oneOf": [{"const": False}, target_value, form]}
     return result
 
 
@@ -365,7 +309,7 @@ def _device_schema(
                 "description": "Printable controller name, up to 255 UTF-8 bytes.",
                 "pattern": r"^[^\x00-\x1f\x7f-\x9f]+$",
             },
-            "build_macro": {"type": "string", "pattern": r"^[A-Za-z_][A-Za-z0-9_]*$"},
+            "build_macro": {"type": "string", "pattern": BUILD_MACRO_RE.pattern},
             "hardware_include": {"type": "string", "minLength": 1},
             "debug_serial": {"type": "string", "minLength": 1},
             "bridge_serial": {"type": "string", "minLength": 1},
@@ -388,7 +332,7 @@ def _device_schema(
             ),
             "interlocks": _named_resource_map(
                 names.get("interlocks"),
-                _interlock_schema(actuator_value),
+                _interlock_schema(names.get("actuators")),
             ),
             "scenes": _named_resource_map(
                 names.get("scenes"),
@@ -400,7 +344,7 @@ def _device_schema(
             ),
             "indicators": _named_resource_map(
                 names.get("indicators"),
-                _indicator_schema(actuator_value),
+                _indicator_schema(scene_target_value),
             ),
         },
     }
@@ -488,12 +432,12 @@ def _timing_schema() -> JsonObject:
 
 
 def _bounded_duration_schema(*, allow_zero: bool, maximum: int) -> JsonObject:
-    """Bound millisecond integers and document the limit for unit strings."""
-    duration = _duration_schema() if allow_zero else _positive_duration_schema()
+    """Document the range checked after unit conversion."""
+    digits = "[0-9]+" if allow_zero else "0*[1-9][0-9]*"
     return {
-        **duration,
-        "maximum": maximum,
-        "description": f"Maximum duration: {maximum} ms.",
+        "type": "string",
+        "pattern": rf"^{digits}{DURATION_UNIT}$",
+        "description": f"Use ms, s, m or h. Maximum duration is {maximum} ms.",
     }
 
 
@@ -511,7 +455,6 @@ def _serial_schema() -> JsonObject:
                 }
                 for field, maximum in SERIAL_INTEGER_LIMITS.items()
             },
-            "timeout": _bounded_duration_schema(allow_zero=True, maximum=UINT8_MAX),
             "msgpack_frame_idle_timeout": _bounded_duration_schema(
                 allow_zero=True, maximum=UINT8_MAX
             ),
@@ -532,6 +475,19 @@ def _advanced_schema() -> JsonObject:
             },
             "defines": {
                 "type": "object",
+                "propertyNames": {
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "not": {
+                        "anyOf": [
+                            {"pattern": "^LSH_BUILD_"},
+                            {
+                                "enum": sorted(
+                                    STANDARD_FIELDS.keys() | UNSUPPORTED_MACROS
+                                )
+                            },
+                        ]
+                    },
+                },
                 "additionalProperties": {
                     "oneOf": [
                         {"type": "boolean"},
@@ -565,14 +521,19 @@ def _actuator_schema(positive_duration: object, target_value: JsonObject) -> Jso
     }
 
 
-def _interlock_schema(target_value: JsonObject) -> JsonObject:
+def _interlock_schema(actuator_names: tuple[str, ...] | None) -> JsonObject:
     """Return the reciprocal interlock-group schema."""
     return {
         "type": "object",
         "additionalProperties": False,
         "required": ["actuators"],
         "properties": {
-            "actuators": target_value,
+            "actuators": {
+                "type": "array",
+                "items": _target_name_schema(actuator_names),
+                "minItems": MIN_INTERLOCK_GROUP_ACTUATORS,
+                "uniqueItems": True,
+            },
         },
     }
 
@@ -597,6 +558,10 @@ def _button_schema(click_action: JsonObject) -> JsonObject:
         "type": "object",
         "additionalProperties": False,
         "required": ["pin"],
+        "anyOf": [
+            {"required": [kind], "properties": {kind: {"not": {"const": False}}}}
+            for kind in click_action
+        ],
         "properties": {
             "id": {"type": "integer", "minimum": 1, "maximum": 255},
             "pin": {"type": "string", "minLength": 1},

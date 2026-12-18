@@ -26,6 +26,58 @@
               }
             ]
           },
+          "propertyNames": {
+            "not": {
+              "anyOf": [
+                {
+                  "pattern": "^LSH_BUILD_"
+                },
+                {
+                  "enum": [
+                    "CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS",
+                    "CONFIG_ACTUATOR_DEBOUNCE_TIME_MS",
+                    "CONFIG_BENCH_ITERATIONS",
+                    "CONFIG_BRIDGE_AWAIT_STATE_TIMEOUT_MS",
+                    "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS",
+                    "CONFIG_CLICKABLE_DEBOUNCE_TIME_MS",
+                    "CONFIG_CLICKABLE_LONG_CLICK_TIME_MS",
+                    "CONFIG_CLICKABLE_SCAN_INTERVAL_MS",
+                    "CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS",
+                    "CONFIG_COM_SERIAL_BAUD",
+                    "CONFIG_COM_SERIAL_FLUSH_AFTER_SEND",
+                    "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP",
+                    "CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP",
+                    "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS",
+                    "CONFIG_COM_SERIAL_TIMEOUT_MS",
+                    "CONFIG_CONNECTION_TIMEOUT_MS",
+                    "CONFIG_DEBUG_SERIAL_BAUD",
+                    "CONFIG_DELAY_AFTER_RECEIVE_MS",
+                    "CONFIG_LCNB_TIMEOUT_MS",
+                    "CONFIG_LSH_BENCH",
+                    "CONFIG_MSG_PACK",
+                    "CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS",
+                    "CONFIG_NETWORK_CLICK_CHECK_INTERVAL_MS",
+                    "CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS",
+                    "CONFIG_PING_INTERVAL_MS",
+                    "CONFIG_USE_FAST_ACTUATORS",
+                    "CONFIG_USE_FAST_CLICKABLES",
+                    "CONFIG_USE_FAST_INDICATORS",
+                    "LSH_COMPACT_ACTUATOR_SWITCH_TIMES",
+                    "LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER",
+                    "LSH_CUSTOM_USER_CONFIG_HEADER",
+                    "LSH_DISABLE_AGGRESSIVE_CONSTEXPR_CTORS",
+                    "LSH_ENABLE_AGGRESSIVE_CONSTEXPR_CTORS",
+                    "LSH_ETL_PROFILE_OVERRIDE_HEADER",
+                    "LSH_HARDWARE_INCLUDE",
+                    "LSH_NETWORK_CLICKS",
+                    "SERIAL_RX_BUFFER_SIZE",
+                    "SERIAL_TX_BUFFER_SIZE"
+                  ]
+                }
+              ]
+            },
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
           "type": "object"
         }
       },
@@ -64,18 +116,9 @@
               "additionalProperties": false,
               "properties": {
                 "auto_off": {
-                  "description": "Maximum duration: 2147483647 ms.",
-                  "maximum": 2147483647,
-                  "oneOf": [
-                    {
-                      "minimum": 1,
-                      "type": "integer"
-                    },
-                    {
-                      "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                      "type": "string"
-                    }
-                  ]
+                  "description": "Use ms, s, m or h. Maximum duration is 2147483647 ms.",
+                  "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                  "type": "string"
                 },
                 "default": {
                   "type": "boolean"
@@ -113,18 +156,9 @@
                   "type": "boolean"
                 },
                 "pulse": {
-                  "description": "Maximum duration: 65535 ms.",
-                  "maximum": 65535,
-                  "oneOf": [
-                    {
-                      "minimum": 1,
-                      "type": "integer"
-                    },
-                    {
-                      "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                      "type": "string"
-                    }
-                  ]
+                  "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                  "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                  "type": "string"
                 }
               },
               "required": [
@@ -157,6 +191,58 @@
                     }
                   ]
                 },
+                "propertyNames": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "pattern": "^LSH_BUILD_"
+                      },
+                      {
+                        "enum": [
+                          "CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS",
+                          "CONFIG_ACTUATOR_DEBOUNCE_TIME_MS",
+                          "CONFIG_BENCH_ITERATIONS",
+                          "CONFIG_BRIDGE_AWAIT_STATE_TIMEOUT_MS",
+                          "CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS",
+                          "CONFIG_CLICKABLE_DEBOUNCE_TIME_MS",
+                          "CONFIG_CLICKABLE_LONG_CLICK_TIME_MS",
+                          "CONFIG_CLICKABLE_SCAN_INTERVAL_MS",
+                          "CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS",
+                          "CONFIG_COM_SERIAL_BAUD",
+                          "CONFIG_COM_SERIAL_FLUSH_AFTER_SEND",
+                          "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP",
+                          "CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP",
+                          "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS",
+                          "CONFIG_COM_SERIAL_TIMEOUT_MS",
+                          "CONFIG_CONNECTION_TIMEOUT_MS",
+                          "CONFIG_DEBUG_SERIAL_BAUD",
+                          "CONFIG_DELAY_AFTER_RECEIVE_MS",
+                          "CONFIG_LCNB_TIMEOUT_MS",
+                          "CONFIG_LSH_BENCH",
+                          "CONFIG_MSG_PACK",
+                          "CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS",
+                          "CONFIG_NETWORK_CLICK_CHECK_INTERVAL_MS",
+                          "CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS",
+                          "CONFIG_PING_INTERVAL_MS",
+                          "CONFIG_USE_FAST_ACTUATORS",
+                          "CONFIG_USE_FAST_CLICKABLES",
+                          "CONFIG_USE_FAST_INDICATORS",
+                          "LSH_COMPACT_ACTUATOR_SWITCH_TIMES",
+                          "LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER",
+                          "LSH_CUSTOM_USER_CONFIG_HEADER",
+                          "LSH_DISABLE_AGGRESSIVE_CONSTEXPR_CTORS",
+                          "LSH_ENABLE_AGGRESSIVE_CONSTEXPR_CTORS",
+                          "LSH_ETL_PROFILE_OVERRIDE_HEADER",
+                          "LSH_HARDWARE_INCLUDE",
+                          "LSH_NETWORK_CLICKS",
+                          "SERIAL_RX_BUFFER_SIZE",
+                          "SERIAL_TX_BUFFER_SIZE"
+                        ]
+                      }
+                    ]
+                  },
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
                 "type": "object"
               }
             },
@@ -167,12 +253,50 @@
             "type": "string"
           },
           "build_macro": {
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "pattern": "^LSH_BUILD_[A-Za-z0-9_]+$",
             "type": "string"
           },
           "buttons": {
             "additionalProperties": {
               "additionalProperties": false,
+              "anyOf": [
+                {
+                  "properties": {
+                    "short": {
+                      "not": {
+                        "const": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "short"
+                  ]
+                },
+                {
+                  "properties": {
+                    "long": {
+                      "not": {
+                        "const": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "long"
+                  ]
+                },
+                {
+                  "properties": {
+                    "super_long": {
+                      "not": {
+                        "const": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "super_long"
+                  ]
+                }
+              ],
               "properties": {
                 "id": {
                   "maximum": 255,
@@ -253,18 +377,9 @@
                           ]
                         },
                         "after": {
-                          "description": "Maximum duration: 65535 ms.",
-                          "maximum": 65535,
-                          "oneOf": [
-                            {
-                              "minimum": 1,
-                              "type": "integer"
-                            },
-                            {
-                              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                              "type": "string"
-                            }
-                          ]
+                          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                          "type": "string"
                         },
                         "fallback": {
                           "enum": [
@@ -461,18 +576,9 @@
                           ]
                         },
                         "after": {
-                          "description": "Maximum duration: 65535 ms.",
-                          "maximum": 65535,
-                          "oneOf": [
-                            {
-                              "minimum": 1,
-                              "type": "integer"
-                            },
-                            {
-                              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                              "type": "string"
-                            }
-                          ]
+                          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                          "type": "string"
                         },
                         "fallback": {
                           "enum": [
@@ -722,21 +828,13 @@
               "additionalProperties": false,
               "properties": {
                 "actuators": {
-                  "oneOf": [
-                    {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    {
-                      "items": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "minItems": 1,
-                      "type": "array",
-                      "uniqueItems": true
-                    }
-                  ]
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "minItems": 2,
+                  "type": "array",
+                  "uniqueItems": true
                 }
               },
               "required": [
@@ -841,37 +939,14 @@
                 "type": "integer"
               },
               "msgpack_frame_idle_timeout": {
-                "description": "Maximum duration: 255 ms.",
-                "maximum": 255,
-                "oneOf": [
-                  {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+                "pattern": "^[0-9]+(ms|s|m|h)$",
+                "type": "string"
               },
               "rx_buffer_size": {
                 "maximum": 65535,
                 "minimum": 2,
                 "type": "integer"
-              },
-              "timeout": {
-                "description": "Maximum duration: 255 ms.",
-                "maximum": 255,
-                "oneOf": [
-                  {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
               },
               "tx_buffer_size": {
                 "maximum": 65535,
@@ -889,214 +964,74 @@
             "additionalProperties": false,
             "properties": {
               "actuator_debounce": {
-                "description": "Maximum duration: 255 ms.",
-                "maximum": 255,
-                "oneOf": [
-                  {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+                "pattern": "^[0-9]+(ms|s|m|h)$",
+                "type": "string"
               },
               "auto_off_check_interval": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "bridge_boot_retry": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "bridge_state_timeout": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "button_debounce": {
-                "description": "Maximum duration: 255 ms.",
-                "maximum": 255,
-                "oneOf": [
-                  {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+                "pattern": "^[0-9]+(ms|s|m|h)$",
+                "type": "string"
               },
               "connection_timeout": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "long_click": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "network_click_ack_timeout": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "network_click_check_interval": {
-                "description": "Maximum duration: 255 ms.",
-                "maximum": 255,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "network_click_confirm_retry_timeout": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
-              },
-              "network_click_timeout": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "ping_interval": {
-                "description": "Maximum duration: 65534 ms.",
-                "maximum": 65534,
-                "oneOf": [
-                  {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65534 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "post_receive_delay": {
-                "description": "Maximum duration: 255 ms.",
-                "maximum": 255,
-                "oneOf": [
-                  {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+                "pattern": "^[0-9]+(ms|s|m|h)$",
+                "type": "string"
               },
               "scan_interval": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               },
               "super_long_click": {
-                "description": "Maximum duration: 65535 ms.",
-                "maximum": 65535,
-                "oneOf": [
-                  {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  {
-                    "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-                    "type": "string"
-                  }
-                ]
+                "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+                "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+                "type": "string"
               }
             },
             "type": "object"
@@ -1196,7 +1131,8 @@
       ]
     },
     "schema_version": {
-      "const": 2
+      "const": 3,
+      "type": "integer"
     },
     "serial": {
       "additionalProperties": false,
@@ -1225,37 +1161,14 @@
           "type": "integer"
         },
         "msgpack_frame_idle_timeout": {
-          "description": "Maximum duration: 255 ms.",
-          "maximum": 255,
-          "oneOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
         },
         "rx_buffer_size": {
           "maximum": 65535,
           "minimum": 2,
           "type": "integer"
-        },
-        "timeout": {
-          "description": "Maximum duration: 255 ms.",
-          "maximum": 255,
-          "oneOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
         },
         "tx_buffer_size": {
           "maximum": 65535,
@@ -1269,214 +1182,74 @@
       "additionalProperties": false,
       "properties": {
         "actuator_debounce": {
-          "description": "Maximum duration: 255 ms.",
-          "maximum": 255,
-          "oneOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
         },
         "auto_off_check_interval": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "bridge_boot_retry": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "bridge_state_timeout": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "button_debounce": {
-          "description": "Maximum duration: 255 ms.",
-          "maximum": 255,
-          "oneOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
         },
         "connection_timeout": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "long_click": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "network_click_ack_timeout": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "network_click_check_interval": {
-          "description": "Maximum duration: 255 ms.",
-          "maximum": 255,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "network_click_confirm_retry_timeout": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
-        },
-        "network_click_timeout": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "ping_interval": {
-          "description": "Maximum duration: 65534 ms.",
-          "maximum": 65534,
-          "oneOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65534 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "post_receive_delay": {
-          "description": "Maximum duration: 255 ms.",
-          "maximum": 255,
-          "oneOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*\\d+\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 255 ms.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
         },
         "scan_interval": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         },
         "super_long_click": {
-          "description": "Maximum duration: 65535 ms.",
-          "maximum": 65535,
-          "oneOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "pattern": "^\\s*0*[1-9]\\d*\\s*([mM][sS]|[sSmMhH])?\\s*$",
-              "type": "string"
-            }
-          ]
+          "description": "Use ms, s, m or h. Maximum duration is 65535 ms.",
+          "pattern": "^0*[1-9][0-9]*(ms|s|m|h)$",
+          "type": "string"
         }
       },
       "type": "object"

@@ -36,13 +36,14 @@ For an existing PlatformIO project, use the example
 name in the `extra_scripts` path and the controller key in `custom_lsh_device` to your
 project. The hook runs when you build. Only the TOML needs editing to move a switch.
 
-To start with different counts, create a **new** file using the installed generator. Run
-these commands from the example folder, then review the pins before replacing your own
-file.
+To start with different counts, create a separate project folder. Run these commands
+from the example folder and review the new pin assignments. Each wiring project needs
+its own folder because the ID lock, editor schema and generated headers have shared
+default names. Keep the lock with its original wiring file.
 
 ```bash
 platformio pkg install
-python3 .pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py --init-config new.toml --device-key kitchen --relays 4 --buttons 4 --indicators 1
+python3 .pio/libdeps/kitchen_release/lsh-core/tools/generate_lsh_static_config.py --init-config ../trial/lsh_devices.toml --device-key kitchen --relays 4 --buttons 4 --indicators 1
 ```
 
 The hook validates the TOML, writes generated headers, adds the selected `LSH_BUILD_*`
@@ -77,6 +78,11 @@ python3 tools/generate_lsh_static_config.py --init-config path/to/lsh_devices.to
 
 Python 3.11+ is required by the project tooling.
 
+`--check` reports outdated paths and the affected device keys. Each device header
+includes a fingerprint of its effective TOML build settings. This catches changes such
+as button debounce that reach the compiler through flags alone. The check does not
+inspect your firmware or any extra flags from `platformio.ini`.
+
 Before moving a switch, use `--explain --device kitchen` to review its current pins,
 relay IDs, timers and protection. Change the button's target in the TOML and repeat the
 command. Keep the ID lock. `--doctor` flags tight timing between long and super-long
@@ -84,17 +90,19 @@ actions and identifies network actions that intentionally do nothing when the
 coordinator is unavailable.
 
 The AVR serial RX and TX rings each need at least two bytes. Debug and benchmark output
-should use a separate UART from the bridge. Stack export requires a positive ping
-interval and a larger connection timeout. A zero ping interval is core-only.
+should use a separate UART from the bridge. Use a positive ping interval and a longer
+connection timeout, including on standalone controllers.
 
 Auto-off accepts up to 2,147,483,647 ms. The remaining half of the 32-bit clock cycle
 gives the scanner time to observe the deadline across rollover. Super-long scenes may
 turn protected relays on. They may only switch off or toggle unprotected relays. This
 rule also covers indirect effects. A super-long scene cannot turn on or toggle an output
 if its interlock would turn off a protected relay, including during local fallback. Keep
-the interlock and choose a different scene. If a relay or group is named `all_off`, use
-`super_long = { targets = "all_off" }` to select it or
-`super_long = { action = "all_off" }` to switch off every unprotected relay.
+the interlock and choose a different scene. A string always identifies a relay or group.
+`super_long = "all_off"` switches off only the relay or group named `all_off`. Use
+`super_long = { scene = "all_off" }` to invoke a scene with that name. Only
+`super_long = { action = "all_off" }` requests a general shutdown of the unprotected
+relays. It requires at least one such relay.
 
 A pulse must last at least as long as the effective actuator debounce (100 ms by
 default). The generator checks known timings. The compiler checks the final value after
@@ -112,9 +120,11 @@ and build again. Keep the toolchain version with your backup.
 
 ## Stack Export
 
-`--print-stack-config` exports the controller contract (`lsh-core-config/v1`). It
-preserves the selected controller order, names, stable IDs, serial settings,
-network-click declarations and memory estimates. `--print-stack-report` summarizes the
+`--print-stack-config` exports the controller contract (`lsh-core-config/v2`). It
+preserves the selected controller order, local keys, names, stable IDs, each button's
+network gestures and memory estimates. Only baud rate, codec, ping interval and
+connection timeout must match the Bridge. The two receivers have independent buffer
+sizes, frame recovery and startup retry settings. `--print-stack-report` summarizes the
 same information for a person. Neither command is necessary for local control.
 
 When you add a Bridge, the launcher uses this contract to select firmware capacities,
@@ -162,7 +172,7 @@ Controllino is a supported board family, but it is not required. For non-Control
 hardware, use the generic presets and keep the first profile conservative:
 
 ```toml
-schema_version = 2
+schema_version = 3
 preset = "arduino-generic/json"
 
 [controller]
@@ -210,7 +220,7 @@ be passed through unchanged.
 Always set:
 
 ```toml
-schema_version = 2
+schema_version = 3
 ```
 
 ### `[generator]`
@@ -240,7 +250,8 @@ Project-wide hardware defaults.
 
 ### `[features]`
 
-Semantic feature switches. These are preferred over raw `CONFIG_*` defines.
+Use these fields for standard feature switches. The generator rejects equivalent raw
+`CONFIG_*` defines.
 
 | Field                         | Values                       | Meaning                                                         |
 | ----------------------------- | ---------------------------- | --------------------------------------------------------------- |
@@ -256,7 +267,8 @@ Semantic feature switches. These are preferred over raw `CONFIG_*` defines.
 
 ### `[timing]`
 
-Durations accept integers in milliseconds or strings ending in `ms`, `s`, `m` or `h`.
+Write a duration as a quoted integer followed by `ms`, `s`, `m` or `h`, for example
+`"900ms"` or `"2s"`.
 
 | Field                                 | Meaning                                                       |
 | ------------------------------------- | ------------------------------------------------------------- |
@@ -265,7 +277,6 @@ Durations accept integers in milliseconds or strings ending in `ms`, `s`, `m` or
 | `scan_interval`                       | Minimum elapsed time between input scan passes.               |
 | `long_click`                          | Default long-click threshold.                                 |
 | `super_long_click`                    | Default super-long-click threshold.                           |
-| `network_click_timeout`               | Compatibility default for network-click timeouts.             |
 | `network_click_ack_timeout`           | ACK timeout before local fallback is applied.                 |
 | `network_click_confirm_retry_timeout` | Retry budget for `NETWORK_CLICK_CONFIRM` after ACK.           |
 | `ping_interval`                       | Bridge ping interval.                                         |
@@ -278,11 +289,17 @@ Durations accept integers in milliseconds or strings ending in `ms`, `s`, `m` or
 
 After conversion to milliseconds, actuator/button debounce, post-receive delay and
 network-click check interval fit in 8 bits (at most 255 ms). The other timing fields fit
-in 16 bits. The ping interval can reach 65,534 ms with an explicit connection timeout,
-or 65,335 ms with the default 200 ms margin.
+in 16 bits. Use a positive ping interval and a longer connection timeout. The ping
+interval can reach 65,534 ms with an explicit connection timeout, or 65,335 ms with the
+default 200 ms margin. Allow time for transmission and other work on each board.
 
-`long_click` and `super_long_click` are also propagated into generated static button
-scanner templates for actions that do not define their own `after` value.
+Button thresholds default to 400 ms for `long_click` and 1000 ms for `super_long_click`.
+A device can override the project defaults. A gesture's `after` has the final say. The
+generator writes these values into the scanner.
+
+The two network timers each default to 1000 ms. The ACK timer starts with the request.
+Once acknowledged, the Core retries sending the confirmation within the second deadline.
+A repeated ACK cannot extend it or trigger the local fallback.
 
 ### `[serial]`
 
@@ -292,7 +309,6 @@ Serial transport tuning.
 | ---------------------------- | ----------------------------------------------------- |
 | `debug_baud`                 | Debug UART baud rate.                                 |
 | `bridge_baud`                | Controller-to-bridge UART baud rate.                  |
-| `timeout`                    | Compatibility serial timeout.                         |
 | `msgpack_frame_idle_timeout` | Timeout used to discard incomplete MsgPack frames.    |
 | `max_rx_payloads_per_loop`   | Maximum complete bridge payloads dispatched per loop. |
 | `max_rx_bytes_per_loop`      | Maximum raw UART bytes drained per loop.              |
@@ -300,20 +316,22 @@ Serial transport tuning.
 | `rx_buffer_size`             | Emits `-D SERIAL_RX_BUFFER_SIZE=<value>`.             |
 | `tx_buffer_size`             | Emits `-D SERIAL_TX_BUFFER_SIZE=<value>`.             |
 
-Serial timeouts and the per-loop payload count fit in 8 bits. The per-loop byte count
-and UART buffer sizes fit in 16 bits. The editor schema bounds integer millisecond
-values; the generator also validates strings after unit conversion.
+The idle timeout defaults to `"5ms"`. Use `"0ms"` to disable idle recovery on the Core.
+The timeout in milliseconds and the per-loop payload count fit in 8 bits. The per-loop
+byte count and UART buffer sizes fit in 16 bits.
 
 ### `[advanced]`
 
-Advanced overrides. Most profiles should stay on semantic fields.
+Use this section for extension macros and compiler or linker options. Configure standard
+settings through their dedicated fields. The generator rejects conflicting `defines`,
+`-D` and `-U` flags, including device selection macros.
 
 ```toml
 [advanced]
 build_flags = ["-flto=auto"]
 
 [advanced.defines]
-CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP = 64
+CONFIG_CUSTOM_EXPERIMENTAL_DEFINE = 1
 ```
 
 Device sections also support `[devices.<key>.features]`, `[devices.<key>.timing]`,
@@ -322,8 +340,8 @@ defaults.
 
 ## Devices
 
-Each `[devices.<key>]` declares one buildable firmware profile. The key is the
-PlatformIO selector used by `custom_lsh_device`.
+Each `[devices.<key>]` declares one buildable firmware profile. The key is the required
+PlatformIO selector in `custom_lsh_device`, independent of the environment name.
 
 ```toml
 [devices.kitchen]
@@ -374,13 +392,23 @@ auto_off = "30m"
 
 When `id` is omitted, the generator writes `lsh_devices.lock.toml` and reuses that
 locked value on future runs. Commit the lockfile with the TOML profile so public wire
-IDs remain stable even when resources are reordered or inserted.
+IDs remain stable even when resources are reordered or inserted. Device keys match the
+lock regardless of case. Two spellings in one lock are ambiguous and must be reconciled
+against a known good backup.
 
-Write intervals as durations such as `"250ms"` or `"30m"`, or as integer milliseconds.
-Do not reuse a physical pin across actuators, buttons or indicators because each
-generated peripheral configures it directly. The generator rejects identical pin
-expressions; distinct board aliases that resolve to the same pin remain the profile
-author's responsibility.
+If generated headers, built firmware or a setup receipt exist but the lock is missing,
+automatic assignment stops. Restore the original lock. If you have deliberately started
+over, run the generator on a copy with `--regenerate-ids`. This affects every
+controller. Check every ID against Bridge and coordinator settings before using the
+result. The option cannot overwrite an existing lock. A file containing only
+`schema_version` or ending in an empty resource table may be a truncated backup. Restore
+the matching lock before rebuilding. A project with no relays or buttons has an explicit
+`devices = {}` entry.
+
+Write intervals as durations such as `"250ms"` or `"30m"`. Do not reuse a physical pin
+across actuators, buttons or indicators because each generated peripheral configures it
+directly. The generator rejects identical pin expressions; distinct board aliases that
+resolve to the same pin remain the profile author's responsibility.
 
 `pulse` is for hardware that must receive a short ON pulse, such as a strike, bell or
 garage input. Any generated ON command, including serial commands from the bridge,
@@ -461,6 +489,10 @@ Each button needs at least one action. To swap the lights operated by two button
 exchange their `short` values without changing their names, pins or IDs. To stop using a
 short press but keep a long press, use `short = false`.
 
+A short-only button fires on the debounced press. With either timed action, it fires on
+release only when no threshold has fired. Holding through both thresholds can fire long
+and then super-long in the same press.
+
 ### Choose the action
 
 | Want to…                             | Set this button field                                            |
@@ -471,14 +503,14 @@ short press but keep a long press, use `short = false`.
 | Toggle a group together              | `long = "worktop"`                                               |
 | Switch on after holding for 900 ms   | `long = { action = "on", targets = "ceiling", after = "900ms" }` |
 | Switch off only the selected outputs | `super_long = "worktop"`                                         |
-| Switch off every unprotected output  | `super_long = "all_off"`                                         |
+| Switch off every unprotected output  | `super_long = { action = "all_off" }`                            |
 
 For `long` the actions are `toggle` (default), `on` and `off`. A long group toggle sets
 the whole group ON when fewer than half are ON and OFF otherwise, including a tie. A
 short group toggle inverts each target independently.
 
 For `super_long` a name or list means selective OFF. Protected actuators cannot be
-targeted for OFF. A general shutdown requires an explicit `all_off`. Use `targets` for a
+targeted for OFF. A general shutdown requires `action = "all_off"`. Use `targets` for a
 name or list in a table. Use `scene` on its own for local steps. Set a custom threshold
 with `after` on `long` or `super_long`.
 
@@ -515,12 +547,13 @@ Accepted `when` forms (replace the active line to try an alternative):
 ```toml
 when = "relay_a"
 # when = ["relay_a", "relay_b"]
-# when = { any = ["relay_a", "relay_b"] }
+# when = { any = "main_lights" }  # a named group
 # when = { all = ["relay_a", "relay_b"] }
 # when = { majority = ["relay_a", "relay_b", "relay_c"] }
 ```
 
-Use `when` instead of manually pairing target lists with a separate mode field.
+All three modes accept named groups, individual relays and lists. Group membership is
+resolved at build time.
 
 ## Generator Helpers
 
@@ -534,10 +567,13 @@ The generator includes project helpers that do not change runtime behavior:
   uses `.vscode/lsh_devices.schema.json` beside the TOML file, matching the scaffold's
   `#:schema` directive.
 - `--init-config PATH` writes a guided starter profile. Use `--preset`, `--device-key`,
-  `--device-name`, `--relays`, `--buttons`, `--indicators` and `--force` to tune the
-  generated file. Use `--no-vscode-schema` to skip the editor schema.
-- `--doctor` prints non-fatal advice, such as automatic IDs without a committed lockfile
-  or raw defines that have semantic schema v2 fields.
+  `--device-name`, `--relays`, `--buttons` and `--indicators` to tune the generated
+  file. Use `--no-vscode-schema` to skip the editor schema. `--force` replaces an
+  existing profile and editor schema only if the TOML parses and declares
+  `schema_version = 3`.
+- `--doctor` flags missing ID locks, tight gesture thresholds and network-only actions.
+- `--project-dir PATH` also checks the PlatformIO folder for prior builds when the TOML
+  lives elsewhere. The PlatformIO hook supplies it automatically.
 - `--format-config` rewrites TOML into deterministic table order. It preserves the
   `#:schema` editor directive; the canonical output is otherwise comment-free.
 - `--check-format` fails when TOML formatting is stale.
@@ -551,7 +587,7 @@ while still allowing new resources to be added before the schema is refreshed.
 The generator fails before compilation when it finds:
 
 - malformed TOML;
-- unsupported schema v2 fields, which catches typos early;
+- unsupported fields, which catches typos early;
 - invalid C++ identifiers or preprocessor macro names;
 - duplicate names or IDs;
 - duplicate pin expressions across actuators, buttons or indicators;
@@ -571,16 +607,13 @@ The generator fails before compilation when it finds:
 - super-long selective actions that target protected actuators;
 - super-long thresholds that are not greater than long-click thresholds;
 - indicators with no targets;
-- removed internal defines such as `LSH_NETWORK_CLICKS` or
-  `LSH_COMPACT_ACTUATOR_SWITCH_TIMES`;
+- extension macros that override a dedicated option or device selection,
 - unsafe C++ pin or serial expressions;
 - malformed or unsafe explicit C++ include operands;
 - generated paths that collide with the input, the ID lock, another output or an include
   guard, and header paths that escape the output directory.
 
-A stack export also requires unique runtime device names among its selected profiles. An
-imported unsigned C++ baud rate or timing literal may use decimal, hexadecimal, binary
-or octal notation and an integer suffix such as `U` or `UL`.
+A stack export requires unique runtime device names among its selected profiles.
 
 This keeps configuration mistakes close to the TOML and avoids defensive runtime lookup
 tables on AVR.

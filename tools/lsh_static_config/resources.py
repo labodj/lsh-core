@@ -73,7 +73,7 @@ def read_resources(
             IndicatorConfig(
                 name=name,
                 pin=_pin(item, source, pin_aliases=pin_aliases),
-                targets=target_list(when, f"{source}.when"),
+                targets=aliases.expand(when, f"{source}.when"),
                 mode=INDICATOR_MODES[mode],
             )
         )

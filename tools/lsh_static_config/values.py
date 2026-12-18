@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, cast
 from .constants import (
     DURATION_RE,
     IDENTIFIER_RE,
-    MACRO_RE,
     SAFE_CPP_EXPR_FORBIDDEN,
     UINT32_MAX,
 )
@@ -92,7 +91,7 @@ def validate_identifier(value: str, path: str) -> str:
 
 def validate_macro(value: str, path: str) -> str:
     """Validate a preprocessor macro name from TOML."""
-    if not MACRO_RE.fullmatch(value):
+    if not IDENTIFIER_RE.fullmatch(value):
         fail(f"{path} must be a valid preprocessor macro name.")
     return value
 
@@ -113,7 +112,7 @@ def reject_unknown(table: TomlTable, allowed: set[str], path: str) -> None:
     """Catch typos before generating a profile with a silently ignored setting."""
     for key in table:
         if key not in allowed:
-            fail(f"{path}.{key} is not a supported schema v2 field.")
+            fail(f"{path}.{key} is not a supported field.")
 
 
 _DURATION_MS = {"h": 3_600_000, "m": 60_000, "s": 1000, "ms": 1}
@@ -131,22 +130,13 @@ def parse_duration_ms(
     value: TomlValue, path: str, *, allow_zero: bool = False, maximum: int = UINT32_MAX
 ) -> int:
     """Parse a public duration value into integer milliseconds."""
-    if isinstance(value, bool):
-        fail(f"{path} must be a duration, not a boolean.")
-    if isinstance(value, int):
-        milliseconds = value
-    elif isinstance(value, str):
-        match = DURATION_RE.fullmatch(value)
-        if match is None:
-            fail(f"{path} must look like 250ms, 5s, 10m, 1h, or an integer.")
-        try:
-            amount = int(match.group(1))
-        except ValueError:
-            fail(f"{path} exceeds {maximum} ms.")
-        unit = (match.group(2) or "ms").lower()
-        milliseconds = amount * _DURATION_MS[unit]
-    else:
-        fail(f"{path} must be a duration string or integer milliseconds.")
+    match = DURATION_RE.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        fail(f'{path} must include a duration unit, e.g. "250ms", "5s", "10m" or "1h".')
+    try:
+        milliseconds = int(match[1]) * _DURATION_MS[match[2]]
+    except ValueError:
+        fail(f"{path} exceeds {maximum} ms.")
     minimum = 0 if allow_zero else 1
     if not minimum <= milliseconds <= maximum:
         fail(f"{path} must be between {minimum} and {maximum} ms.")

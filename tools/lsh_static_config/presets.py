@@ -1,4 +1,4 @@
-"""Named board/profile presets for public schema v2."""
+"""Named board/profile presets for device projects."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ PRESETS = {
 
 def resolve_preset(name: str) -> Preset:
     """Resolve a public preset name or fail with the current choices."""
-    preset = PRESETS.get(name.lower())
+    preset = PRESETS.get(name)
     if preset is None:
         choices = ", ".join(sorted(PRESETS))
         fail(f"preset must be one of: {choices}.")

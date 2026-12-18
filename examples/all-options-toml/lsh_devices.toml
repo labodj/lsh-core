@@ -1,6 +1,6 @@
 #:schema ../../docs/lsh_devices.schema.json
 
-schema_version = 2
+schema_version = 3
 preset = "controllino-maxi/fast-msgpack"
 
 [generator]
@@ -35,7 +35,6 @@ button_debounce = "8ms"
 scan_interval = "2ms"
 long_click = "450ms"
 super_long_click = "1200ms"
-network_click_timeout = "900ms"
 network_click_ack_timeout = "900ms"
 network_click_confirm_retry_timeout = "900ms"
 ping_interval = "7s"
@@ -49,7 +48,6 @@ auto_off_check_interval = "250ms"
 [serial]
 debug_baud = 500000
 bridge_baud = 500000
-timeout = "4ms"
 msgpack_frame_idle_timeout = "4ms"
 max_rx_payloads_per_loop = 5
 max_rx_bytes_per_loop = 64

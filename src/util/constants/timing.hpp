@@ -55,22 +55,9 @@ static constexpr const uint16_t CLICKABLE_SCAN_INTERVAL_MS =
 #endif  // CONFIG_CLICKABLE_SCAN_INTERVAL_MS
 static_assert(CLICKABLE_SCAN_INTERVAL_MS > 0U, "CONFIG_CLICKABLE_SCAN_INTERVAL_MS must be greater than zero.");
 
-#ifndef CONFIG_CLICKABLE_LONG_CLICK_TIME_MS
-static constexpr const uint16_t CLICKABLE_LONG_CLICK_TIME_MS = 400U;  //!< Default Clickable (button) long click time
-#else
-static_assert(CONFIG_CLICKABLE_LONG_CLICK_TIME_MS >= 0, "CONFIG_CLICKABLE_LONG_CLICK_TIME_MS must be non-negative.");
-static_assert(CONFIG_CLICKABLE_LONG_CLICK_TIME_MS <= UINT16_MAX, "CONFIG_CLICKABLE_LONG_CLICK_TIME_MS must fit in uint16_t.");
-static constexpr const uint16_t CLICKABLE_LONG_CLICK_TIME_MS = CONFIG_CLICKABLE_LONG_CLICK_TIME_MS;  //!< Clickable (button) long click time
-#endif  // CONFIG_CLICKABLE_LONG_CLICK_TIME_MS
-
-#ifndef CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS
-static constexpr const uint16_t CLICKABLE_SUPER_LONG_CLICK_TIME_MS = 1000U;  //!< Default Clickable (button) long click time
-#else
-static_assert(CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS >= 0, "CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS must be non-negative.");
-static_assert(CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS <= UINT16_MAX, "CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS must fit in uint16_t.");
-static constexpr const uint16_t CLICKABLE_SUPER_LONG_CLICK_TIME_MS =
-    CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS;  //!< Clickable (button) long click time
-#endif  // CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS
+#if defined(CONFIG_CLICKABLE_LONG_CLICK_TIME_MS) || defined(CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS)
+#error "Use timing.long_click or timing.super_long_click in lsh_devices.toml for generated button thresholds."
+#endif
 
 /**
  * @brief Time in ms to wait before sending state to ESP after a json has been received.
@@ -105,17 +92,12 @@ static constexpr const uint16_t ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS =
     CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS;  //!< Actuator auto off timer check interval, in ms.
 #endif  // CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS
 
-#ifndef CONFIG_LCNB_TIMEOUT_MS
-static constexpr const uint16_t LCNB_TIMEOUT_MS = 1000U;  //!< Default Long clicked network clickable (button) timeout
-#else
-static_assert(CONFIG_LCNB_TIMEOUT_MS > 0, "CONFIG_LCNB_TIMEOUT_MS must be greater than zero.");
-static_assert(CONFIG_LCNB_TIMEOUT_MS <= UINT16_MAX, "CONFIG_LCNB_TIMEOUT_MS must fit in uint16_t.");
-static constexpr const uint16_t LCNB_TIMEOUT_MS = CONFIG_LCNB_TIMEOUT_MS;  //!< Long clicked network clickable (button) timeout
-#endif  // CONFIG_LCNB_TIMEOUT_MS
+#ifdef CONFIG_LCNB_TIMEOUT_MS
+#error "Use CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS and CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS."
+#endif
 
 #ifndef CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS
-static constexpr const uint16_t NETWORK_CLICK_ACK_TIMEOUT_MS =
-    LCNB_TIMEOUT_MS;  //!< Timeout while waiting for a bridge ACK before local fallback.
+static constexpr const uint16_t NETWORK_CLICK_ACK_TIMEOUT_MS = 1000U;  //!< Timeout while waiting for a bridge ACK before local fallback.
 #else
 static_assert(CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS > 0, "CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS must be greater than zero.");
 static_assert(CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS <= UINT16_MAX, "CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS must fit in uint16_t.");
@@ -124,8 +106,7 @@ static constexpr const uint16_t NETWORK_CLICK_ACK_TIMEOUT_MS =
 #endif  // CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS
 
 #ifndef CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS
-static constexpr const uint16_t NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS =
-    LCNB_TIMEOUT_MS;  //!< Retry budget for NETWORK_CLICK_CONFIRM after ACK.
+static constexpr const uint16_t NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS = 1000U;  //!< Retry budget for NETWORK_CLICK_CONFIRM after ACK.
 #else
 static_assert(CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS > 0,
               "CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS must be greater than zero.");

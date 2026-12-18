@@ -61,7 +61,7 @@ The firmware is intentionally strict about a few invariants:
 
 - Start with `README.md` for the first-use path and project shape.
 - Use `DOCS.md` as the repository documentation map.
-- Read `docs/static-toml-config.md` for the schema v2 reference.
+- Read `docs/static-toml-config.md` for the device settings reference.
 - Read `docs/cookbook.md` for copyable configuration recipes.
 - Read `docs/feature-flags.md` for compile-time tuning knobs.
 - Inspect @ref Configurator to understand how devices are declared and registered.

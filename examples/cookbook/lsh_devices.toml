@@ -1,6 +1,6 @@
 #:schema ./.vscode/lsh_devices.schema.json
 
-schema_version = 2
+schema_version = 3
 preset = "controllino-maxi/fast-msgpack"
 
 [generator]
@@ -86,12 +86,8 @@ when = "ceiling"
 
 [devices.kitchen.indicators.any_light_led]
 pin = "D1"
-
-[devices.kitchen.indicators.any_light_led.when]
-any = ["ceiling", "worktop", "ambient"]
+when = { any = "main_lights" }
 
 [devices.kitchen.indicators.cooking_led]
 pin = "D2"
-
-[devices.kitchen.indicators.cooking_led.when]
-all = ["ceiling", "worktop"]
+when = { all = ["ceiling", "worktop"] }

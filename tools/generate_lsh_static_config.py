@@ -28,7 +28,6 @@ from tools.lsh_static_config import (
     format_config_file,
     generate,
     generated_files,
-    infer_device_from_env,
     main,
     merged_defines,
     parse_args,
@@ -47,8 +46,6 @@ from tools.lsh_static_config import (
     resolve_device_key,
     schema,
     schema_json,
-    write_if_changed,
-    write_project_schema,
     write_scaffold,
 )
 
@@ -71,7 +68,6 @@ __all__ = [
     "format_config_file",
     "generate",
     "generated_files",
-    "infer_device_from_env",
     "main",
     "merged_defines",
     "parse_args",
@@ -90,8 +86,6 @@ __all__ = [
     "resolve_device_key",
     "schema",
     "schema_json",
-    "write_if_changed",
-    "write_project_schema",
     "write_scaffold",
 ]
 

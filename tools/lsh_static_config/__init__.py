@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import sys
+
+if sys.version_info < (3, 11):  # noqa: UP036 - before importing tomllib
+    sys.exit(
+        "The lsh-core generator needs Python 3.11 or newer. "
+        "For PlatformIO builds, check the Python interpreter used by PlatformIO."
+    )
+
 from .cli import main, parse_args
 from .doctor import diagnose_project, render_diagnostics
-from .emitter import generate, write_if_changed
+from .emitter import generate
 from .errors import ConfigError
 from .formatter import format_config_file
 from .headers import (
@@ -19,7 +27,6 @@ from .json_schema import (
     project_schema_json,
     schema,
     schema_json,
-    write_project_schema,
 )
 from .models import (
     ActuatorConfig,
@@ -35,7 +42,6 @@ from .models import (
 from .parser import parse_project
 from .platformio import (
     define_needs_escaped_build_flag,
-    infer_device_from_env,
     merged_defines,
     raw_build_flags,
     render_escaped_build_flag_define,
@@ -67,7 +73,6 @@ __all__ = [
     "format_config_file",
     "generate",
     "generated_files",
-    "infer_device_from_env",
     "main",
     "merged_defines",
     "parse_args",
@@ -86,7 +91,5 @@ __all__ = [
     "resolve_device_key",
     "schema",
     "schema_json",
-    "write_if_changed",
-    "write_project_schema",
     "write_scaffold",
 ]

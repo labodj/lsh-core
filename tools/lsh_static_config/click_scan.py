@@ -6,13 +6,11 @@ from typing import TYPE_CHECKING
 
 from .action_bodies import (
     render_cached_action_time_declaration,
-    render_minority_on,
-    render_u8_sum_declaration,
 )
 from .action_calls import (
-    render_action_step_calls,
-    render_set_state_call,
+    render_long_action_calls,
     render_short_action_calls,
+    render_super_long_action_calls,
 )
 from .constants import (
     CLANG_FORMAT_COLUMN_LIMIT,
@@ -21,9 +19,7 @@ from .constants import (
 )
 from .cpp import u8, u16
 from .topology import (
-    actuator_name_at,
     clickable_object_name,
-    unprotected_actuator_indexes,
 )
 
 if TYPE_CHECKING:
@@ -99,63 +95,12 @@ def render_long_local_action(
     indent: str = "        ",
 ) -> list[str]:
     """Render the scan-local long-click action without a dispatcher call."""
-    clickable = device.clickables[clickable_index]
-    step_sets = profile.long_step_sets[clickable_index]
-    if step_sets:
-        cached_time = sum(len(indexes) for _operation, indexes in step_sets) > 1
-        return render_mark_any_state_changed(
-            render_action_step_calls(device, step_sets, cached_time=cached_time),
-            indent=indent,
-            with_cached_time=cached_time,
-        )
-
-    links = profile.long_link_sets[clickable_index]
-    if not links:
-        return []
-
-    lines: list[str] = []
-    if clickable.long.click_type == "NORMAL":
-        state_terms = [
-            (
-                "static_cast<uint8_t>"
-                f"({actuator_name_at(device, actuator_index)}.getState())"
-            )
-            for actuator_index in links
-        ]
-        lines.extend(
-            render_u8_sum_declaration(
-                "actuatorsLongOn",
-                state_terms,
-                indent=indent,
-                outer_indent_width=4,
-                group_toggle=True,
-            )
-        )
-        lines.append(
-            f"{indent}const bool stateToSet = {render_minority_on(len(links))};"
-        )
-        state = "stateToSet"
-    else:
-        state = "true" if clickable.long.click_type == "ON_ONLY" else "false"
-
-    cached_time = len(links) > 1
-    calls = [
-        render_set_state_call(
-            device,
-            actuator_index,
-            state,
-            cached_time=cached_time,
-        )
-        for actuator_index in links
-    ]
-    lines.extend(
-        render_mark_any_state_changed(
-            calls,
-            indent=indent,
-            with_cached_time=cached_time,
-        )
+    lines, calls = render_long_action_calls(
+        device, profile, clickable_index, indent=indent, outer_indent_width=4
     )
-    return lines
+    return lines + render_mark_any_state_changed(
+        calls, indent=indent, with_cached_time=len(calls) > 1
+    )
 
 
 def render_super_long_local_action(
@@ -166,44 +111,11 @@ def render_super_long_local_action(
     indent: str = "        ",
 ) -> list[str]:
     """Render the scan-local super-long action without a dispatcher call."""
-    clickable = device.clickables[clickable_index]
-    step_sets = profile.super_long_step_sets[clickable_index]
-    if step_sets:
-        cached_time = sum(len(indexes) for _operation, indexes in step_sets) > 1
-        return render_mark_any_state_changed(
-            render_action_step_calls(device, step_sets, cached_time=cached_time),
-            indent=indent,
-            with_cached_time=cached_time,
-        )
-
-    if clickable.super_long.click_type == "NORMAL":
-        links = unprotected_actuator_indexes(device)
-    else:
-        protected_indexes = {
-            actuator_index
-            for actuator_index, actuator in enumerate(device.actuators)
-            if actuator.protected
-        }
-        links = [
-            actuator_index
-            for actuator_index in profile.super_long_link_sets[clickable_index]
-            if actuator_index not in protected_indexes
-        ]
-
-    cached_time = len(links) > 1
-    calls = [
-        render_set_state_call(
-            device,
-            actuator_index,
-            "false",
-            cached_time=cached_time,
-        )
-        for actuator_index in links
-    ]
+    calls = render_super_long_action_calls(
+        device, profile, clickable_index, inline=True
+    )
     return render_mark_any_state_changed(
-        calls,
-        indent=indent,
-        with_cached_time=cached_time,
+        calls, indent=indent, with_cached_time=len(calls) > 1
     )
 
 

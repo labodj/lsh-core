@@ -17,13 +17,13 @@ MSGPACK_FIXSTR_MAX_LENGTH = 31
 MSGPACK_FIXARRAY_MAX_LENGTH = 15
 
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-MACRO_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-DURATION_UNIT = r"([mM][sS]|[sSmMhH])?"
-DURATION_RE = re.compile(rf"^\s*(\d+)\s*{DURATION_UNIT}\s*$")
+BUILD_MACRO_RE = re.compile(r"^LSH_BUILD_[A-Za-z0-9_]+$")
+DURATION_UNIT = r"(ms|s|m|h)"
+DURATION_RE = re.compile(rf"^([0-9]+){DURATION_UNIT}$")
 SAFE_CPP_EXPR_FORBIDDEN = set("{};#\"'\n\r")
 
 LONG_CLICK_TYPES = {"toggle": "NORMAL", "on": "ON_ONLY", "off": "OFF_ONLY"}
-SUPER_LONG_CLICK_TYPES = {"all_off": "NORMAL", "off": "SELECTIVE"}
+SUPER_LONG_CLICK_TYPES = {"all_off": "ALL_OFF", "off": "SELECTIVE"}
 
 NETWORK_FALLBACKS = {
     "local": "LOCAL_FALLBACK",

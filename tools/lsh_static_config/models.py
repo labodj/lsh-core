@@ -37,7 +37,8 @@ class ClickAction:
     enabled: bool = False
     targets: list[str] = field(default_factory=list)
     steps: list[ActionStep] = field(default_factory=list)
-    click_type: str = "NORMAL"
+    # A network-only gesture has no local operation, even on a direct API call.
+    click_type: str = "NONE"
     network: bool = False
     fallback: str = "LOCAL_FALLBACK"
     time_ms: int | None = None
@@ -101,6 +102,9 @@ class DeviceConfig:
     actuators: list[ActuatorConfig] = field(default_factory=list)
     clickables: list[ClickableConfig] = field(default_factory=list)
     indicators: list[IndicatorConfig] = field(default_factory=list)
+    # Keep names and override locations for --explain. Code generation only
+    # consumes the resolved fields above.
+    source: TomlTable = field(default_factory=dict, repr=False, compare=False)
 
 
 @dataclass
@@ -124,7 +128,6 @@ class ProjectConfig:
     common_raw_build_flags: list[str]
     devices: dict[str, DeviceConfig]
     id_lock_content: str
-    raw_define_paths: list[str] = field(default_factory=list)
     auto_id_paths: list[str] = field(default_factory=list)
 
 

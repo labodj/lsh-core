@@ -1,4 +1,4 @@
-schema_version = 2
+schema_version = 3
 preset = "controllino-maxi/fast-msgpack"
 
 [devices.kitchen]

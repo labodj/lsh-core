@@ -237,7 +237,7 @@ void tickSendIdleTimer(uint16_t elapsed_ms)
 auto canPing() -> bool
 {
     using constants::bridgeSerial::PING_INTERVAL_MS;
-    return (sendIdleAge_ms > PING_INTERVAL_MS);
+    return sendIdleAge_ms >= PING_INTERVAL_MS;
 }
 
 /**

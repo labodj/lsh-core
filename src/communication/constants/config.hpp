@@ -41,8 +41,7 @@ namespace bridgeSerial
 #ifndef CONFIG_PING_INTERVAL_MS
 static constexpr const uint16_t PING_INTERVAL_MS = 10000U;  //!< Default Ping interval time in ms
 #else
-static_assert(CONFIG_PING_INTERVAL_MS >= 0, "CONFIG_PING_INTERVAL_MS must be non-negative.");
-static_assert(CONFIG_PING_INTERVAL_MS < UINT16_MAX, "CONFIG_PING_INTERVAL_MS must be below UINT16_MAX so saturated timers can pass it.");
+static_assert(CONFIG_PING_INTERVAL_MS > 0 && CONFIG_PING_INTERVAL_MS < UINT16_MAX, "Select a ping interval between 1 and 65534 ms.");
 static constexpr const uint16_t PING_INTERVAL_MS = CONFIG_PING_INTERVAL_MS;  //!< Ping interval time in ms
 #endif  // CONFIG_PING_INTERVAL_MS
 
@@ -51,7 +50,8 @@ static_assert(PING_INTERVAL_MS <= static_cast<uint16_t>(UINT16_MAX - 200U),
               "CONFIG_PING_INTERVAL_MS is too high for the default CONFIG_CONNECTION_TIMEOUT_MS.");
 static constexpr const uint16_t CONNECTION_TIMEOUT_MS = PING_INTERVAL_MS + 200U;  //!< Default Time for a connection timeout in ms
 #else
-static_assert(CONFIG_CONNECTION_TIMEOUT_MS > 0, "CONFIG_CONNECTION_TIMEOUT_MS must be greater than zero.");
+static_assert(CONFIG_CONNECTION_TIMEOUT_MS > 0 && CONFIG_CONNECTION_TIMEOUT_MS > PING_INTERVAL_MS,
+              "CONFIG_CONNECTION_TIMEOUT_MS must exceed CONFIG_PING_INTERVAL_MS.");
 static_assert(CONFIG_CONNECTION_TIMEOUT_MS <= UINT16_MAX, "CONFIG_CONNECTION_TIMEOUT_MS must fit in uint16_t.");
 static constexpr const uint16_t CONNECTION_TIMEOUT_MS = CONFIG_CONNECTION_TIMEOUT_MS;  //!< Time for a connection timeout in ms
 #endif  // CONFIG_CONNECTION_TIMEOUT_MS
@@ -77,22 +77,17 @@ static constexpr const uint16_t BRIDGE_AWAIT_STATE_TIMEOUT_MS = CONFIG_BRIDGE_AW
 #ifndef CONFIG_COM_SERIAL_BAUD
 static constexpr const uint32_t COM_SERIAL_BAUD = 250000U;  //!< Default baud rate of the controller-to-bridge serial link.
 #else
+static_assert(CONFIG_COM_SERIAL_BAUD > 0 && CONFIG_COM_SERIAL_BAUD <= UINT32_MAX, "Select a positive fixed serial baud rate.");
 static constexpr const uint32_t COM_SERIAL_BAUD = CONFIG_COM_SERIAL_BAUD;  //!< Baud rate of the controller-to-bridge serial link.
 #endif  // CONFIG_COM_SERIAL_BAUD
 
-#ifndef CONFIG_COM_SERIAL_TIMEOUT_MS
-static constexpr const uint8_t COM_SERIAL_TIMEOUT_MS =
-    5U;  //!< Compatibility fallback used only as the default MsgPack frame idle-timeout value.
-#else
-static_assert(CONFIG_COM_SERIAL_TIMEOUT_MS >= 0, "CONFIG_COM_SERIAL_TIMEOUT_MS must be non-negative.");
-static_assert(CONFIG_COM_SERIAL_TIMEOUT_MS <= UINT8_MAX, "CONFIG_COM_SERIAL_TIMEOUT_MS must fit in uint8_t.");
-static constexpr const uint8_t COM_SERIAL_TIMEOUT_MS =
-    CONFIG_COM_SERIAL_TIMEOUT_MS;  //!< Compatibility fallback used only as the default MsgPack frame idle-timeout value.
-#endif  // CONFIG_COM_SERIAL_TIMEOUT_MS
+#ifdef CONFIG_COM_SERIAL_TIMEOUT_MS
+#error "Set CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS for MsgPack frame recovery."
+#endif
 
 #ifndef CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS
 static constexpr const uint8_t COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS =
-    COM_SERIAL_TIMEOUT_MS;  //!< Maximum silence while one serial MsgPack frame is still incomplete.
+    5U;  //!< Maximum silence while one serial MsgPack frame is still incomplete.
 #else
 static_assert(CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS >= 0,
               "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS must be non-negative.");

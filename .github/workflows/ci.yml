@@ -21,6 +21,8 @@ jobs:
   static-checks:
     outputs:
       docs-only: ${{ steps.changes.outputs.docs-only }}
+      profiles: ${{ steps.changes.outputs.profiles }}
+      full: ${{ steps.changes.outputs.full }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -45,12 +47,41 @@ jobs:
           elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/* ]]; then
             range="$BASE..$GITHUB_SHA"
           fi
+          # Only known, isolated code paths qualify. Mixed changes stay on the full matrix.
+          full=true
           if [[ -n "$BASE" && -n "$range" ]] &&
-             git diff --no-renames --quiet "$range" -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' &&
              changed=$(git diff --no-renames --name-only "$range" -- .) && [[ -n "$changed" ]]; then
-            docs=true
+            if git diff --no-renames --quiet "$range" -- . \
+               ':(exclude)CITATION.cff' ':(exclude,glob)*.md' \
+               ':(exclude,glob)docs/**/*.md' ':(exclude,glob)examples/**/*.md' ':(exclude,glob).github/releases/*.md' \
+               ':(exclude,glob)assets/**/*.webp' ':(exclude,glob)images/**/*.webp' ':(exclude).markdownlint-cli2.yaml'; then
+              docs=true
+            elif git diff --no-renames --quiet "$range" -- . \
+               ':(exclude,glob)tests/**' ':(exclude,glob)tools/lsh_static_config/doctor.py' \
+               ':(exclude,glob)tools/lsh_static_config/formatter.py' ':(exclude,glob)tools/lsh_static_config/metrics.py' \
+               ':(exclude,glob)tools/lsh_static_config/scaffold.py' ':(exclude,glob)src/peripherals/input/**' \
+               ':(exclude,glob)src/peripherals/output/**'; then
+              full=false
+            fi
           fi
           echo "docs-only=$docs" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          profiles=$(jq -cn --argjson full "$full" '[
+            {"project": "multi-device-project", "first": "J1_release", "second": "J1_debug", "quick": true},
+            {"project": "multi-device-project", "first": "J2_release", "second": "J2_debug"},
+            {"project": "avr-board-matrix", "first": "mega2560_fast_release", "second": "uno_transport_only_release"},
+            {"project": "avr-board-matrix", "first": "uno_release", "second": "nano_release", "quick": true}
+          ] | map(select(.quick or $full))')
+          echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
+
+      - name: Check the release tag and citation against the package
+        run: |
+          version=$(jq -er .version library.json)
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "Expected v$version from library.json, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+          grep -Fxq "version: \"$version\"" CITATION.cff
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -79,7 +110,15 @@ jobs:
       - name: Install Python tooling
         run: uv sync --locked --only-group dev
 
+      - name: Check documentation and run the published recipes
+        if: steps.changes.outputs.docs-only == 'true'
+        run: |
+          npm run format:check
+          npm run lint:md
+          uv run --locked pytest tests/test_examples.py
+
       - name: Run shared quality gate
+        if: steps.changes.outputs.docs-only != 'true'
         run: npm run check
 
       - name: Validate generated protocol artifacts
@@ -90,44 +129,17 @@ jobs:
             --shared-doc-root vendor/lsh-protocol \
             --check
 
-      - name: Validate static TOML generation
+      - name: Compare public schema and inspect compiler options
         run: |
-          set -eu
-          schema_tmp=$(mktemp)
-          tmpdir=$(mktemp -d)
-          matrix_tmp=$(mktemp -d)
-          trap 'rm -f "$schema_tmp"; rm -rf "$tmpdir" "$matrix_tmp"' EXIT
-
-          uv run python tools/generate_lsh_static_config.py --print-json-schema > "$schema_tmp"
-          diff -u docs/lsh_devices.schema.json "$schema_tmp"
-
-          uv run python tools/generate_lsh_static_config.py \
-            examples/multi-device-project/lsh_devices.toml \
-            --check
-          uv run python tools/generate_lsh_static_config.py \
-            examples/multi-device-project/lsh_devices.toml \
-            --doctor
-
-          uv run python tools/generate_lsh_static_config.py examples/cookbook/lsh_devices.toml --check
-
-          cp examples/all-options-toml/lsh_devices.toml "$tmpdir/lsh_devices.toml"
-          cp examples/all-options-toml/lsh_devices.lock.toml "$tmpdir/lsh_devices.lock.toml"
-          uv run python tools/generate_lsh_static_config.py "$tmpdir/lsh_devices.toml"
-          uv run python tools/generate_lsh_static_config.py "$tmpdir/lsh_devices.toml" --check
-          uv run python tools/generate_lsh_static_config.py "$tmpdir/lsh_devices.toml" --doctor
-          uv run python tools/generate_lsh_static_config.py "$tmpdir/lsh_devices.toml" --list-devices
-          uv run python tools/generate_lsh_static_config.py \
-            "$tmpdir/lsh_devices.toml" \
-            --print-platformio-defines maximal_panel \
-            >/dev/null
-
-          cp examples/avr-board-matrix/lsh_devices.toml "$matrix_tmp/lsh_devices.toml"
-          cp examples/avr-board-matrix/lsh_devices.lock.toml "$matrix_tmp/lsh_devices.lock.toml"
-          uv run python tools/generate_lsh_static_config.py "$matrix_tmp/lsh_devices.toml"
-          uv run python tools/generate_lsh_static_config.py "$matrix_tmp/lsh_devices.toml" --check
-          uv run python tools/generate_lsh_static_config.py "$matrix_tmp/lsh_devices.toml" --doctor
+          uv run python tools/generate_lsh_static_config.py --print-json-schema > "$RUNNER_TEMP/schema.json"
+          diff -u docs/lsh_devices.schema.json "$RUNNER_TEMP/schema.json"
+          uv run python tools/generate_lsh_static_config.py examples/all-options-toml/lsh_devices.toml --list-devices
+          uv run python tools/generate_lsh_static_config.py examples/all-options-toml/lsh_devices.toml --print-platformio-defines maximal_panel
 
       - name: Verify minimum Python runtime
+        if:
+          steps.changes.outputs.docs-only != 'true' && steps.changes.outputs.full ==
+          'true'
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/core-py311
         run: |
@@ -143,19 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - project: multi-device-project
-            first: J1_release
-            second: J1_debug
-          - project: multi-device-project
-            first: J2_release
-            second: J2_debug
-          - project: avr-board-matrix
-            first: mega2560_fast_release
-            second: uno_transport_only_release
-          - project: avr-board-matrix
-            first: uno_release
-            second: nano_release
+        include: ${{ fromJSON(needs.static-checks.outputs.profiles) }}
 
     env:
       PROJECT: examples/${{ matrix.project }}
@@ -196,6 +196,7 @@ jobs:
           platformio check -d "$PROJECT" -e "$FIRST" -e "$SECOND" --fail-on-defect low
 
   package-registry-smoke:
+    needs: static-checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -210,6 +211,7 @@ jobs:
           cache: "pip"
 
       - name: Cache PlatformIO packages
+        if: needs.static-checks.outputs.docs-only != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -223,9 +225,20 @@ jobs:
       - name: Install PlatformIO
         run: python3 -m pip install "platformio==$PLATFORMIO_VERSION"
 
-      - name: Pack library and build registry-style consumers
+      - name: Check registry archive and build consumers on code changes
+        env:
+          DOCS_ONLY: ${{ needs.static-checks.outputs.docs-only }}
+          FULL_MATRIX: ${{ needs.static-checks.outputs.full }}
         run:
           bash .github/scripts/smoke_registry_package.sh "$RUNNER_TEMP/lsh-core.tar.gz"
+
+      - name: Save standalone projects
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: standalone-projects
+          path: ${{ runner.temp }}/starters/*.zip
+          if-no-files-found: error
 
       - name: Save tested release package
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -235,35 +248,27 @@ jobs:
           path: ${{ runner.temp }}/lsh-core.tar.gz
           if-no-files-found: error
 
-  release:
-    needs: [static-checks, build-examples, package-registry-smoke]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+  desktop:
+    name: Regenerate an existing project / ${{ matrix.os }}
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    permissions:
-      contents: write
-
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Verify library version matches tag
-        run: |
-          TAG_VERSION=${GITHUB_REF#refs/tags/v}
-          LIBRARY_VERSION=$(python3 -c "import json; print(json.load(open('library.json', 'r', encoding='utf-8'))['version'])")
-          if [ "$LIBRARY_VERSION" != "$TAG_VERSION" ]; then
-            echo "Error: library.json version ($LIBRARY_VERSION) does not match tag version ($TAG_VERSION)"
-            exit 1
-          fi
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          name: lsh-core ${{ github.ref_name }}
-          generate_release_notes: true
+          python-version: "3.11"
+      - name: Replace existing headers and preserve actuator IDs
+        run: |
+          python -m pip install uv==0.13.15
+          uv run --locked --python 3.11 pytest tests/test_generator_regressions.py -k "indicator_tracks_group or lost_lock or truncated_lock or device_case"
 
   publish-platformio-registry:
-    needs: release
+    needs: [static-checks, build-examples, package-registry-smoke, desktop]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -274,6 +279,7 @@ jobs:
         with:
           name: platformio-package
           path: ${{ runner.temp }}
+          digest-mismatch: error
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -294,6 +300,60 @@ jobs:
           fi
 
           platformio pkg publish "$RUNNER_TEMP/lsh-core.tar.gz" --owner labodj --type library --no-interactive
+
+  release:
+    needs: publish-platformio-registry
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    env:
+      RELEASE_NOTES: .github/releases/${{ github.ref_name }}.md
+    steps:
+      - name: Read upgrade notes for this tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/releases
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install PlatformIO
+        run: python3 -m pip install "platformio==$PLATFORMIO_VERSION"
+
+      - name: Verify that the starter dependency can be installed
+        run: |
+          # Use a fresh cache on each attempt while the registry indexes the package.
+          for attempt in {1..10}; do
+            if PLATFORMIO_CORE_DIR="$RUNNER_TEMP/pio-$attempt" platformio pkg install \
+              --global --skip-dependencies --library "labodj/lsh-core@${GITHUB_REF_NAME#v}"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Retry the failed release job when the package is available."
+          exit 1
+
+      - name: Download the standalone projects tested in this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: standalone-projects
+          path: starters
+          digest-mismatch: error
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        with:
+          name: lsh-core ${{ github.ref_name }}
+          body_path: ${{ hashFiles(env.RELEASE_NOTES) && env.RELEASE_NOTES || '' }}
+          generate_release_notes: true
+          files: starters/*.zip
+          fail_on_unmatched_files: true
 
   publish-release-docs:
     needs: release

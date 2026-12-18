@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from . import values
 from .constants import UINT8_MAX, UINT16_MAX, UINT32_MAX
@@ -14,7 +14,8 @@ from .presets import resolve_preset
 if TYPE_CHECKING:
     from .models import TomlTable, TomlValue
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+
 
 CODECS = {
     "json": False,
@@ -38,7 +39,6 @@ TIMING_DEFINE_MAP = {
         False,
         UINT16_MAX,
     ),
-    "network_click_timeout": ("CONFIG_LCNB_TIMEOUT_MS", False, UINT16_MAX),
     "network_click_ack_timeout": (
         "CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS",
         False,
@@ -49,7 +49,7 @@ TIMING_DEFINE_MAP = {
         False,
         UINT16_MAX,
     ),
-    "ping_interval": ("CONFIG_PING_INTERVAL_MS", True, UINT16_MAX - 1),
+    "ping_interval": ("CONFIG_PING_INTERVAL_MS", False, UINT16_MAX - 1),
     "connection_timeout": ("CONFIG_CONNECTION_TIMEOUT_MS", False, UINT16_MAX),
     "bridge_boot_retry": ("CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS", False, UINT16_MAX),
     "bridge_state_timeout": ("CONFIG_BRIDGE_AWAIT_STATE_TIMEOUT_MS", False, UINT16_MAX),
@@ -69,7 +69,6 @@ TIMING_DEFINE_MAP = {
 SERIAL_DEFINE_MAP = {
     "debug_baud": "CONFIG_DEBUG_SERIAL_BAUD",
     "bridge_baud": "CONFIG_COM_SERIAL_BAUD",
-    "timeout": "CONFIG_COM_SERIAL_TIMEOUT_MS",
     "msgpack_frame_idle_timeout": "CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS",
     "max_rx_payloads_per_loop": "CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP",
     "max_rx_bytes_per_loop": "CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP",
@@ -93,7 +92,7 @@ SERIAL_BUFFER_FLAG_MAP = {
 
 @dataclass(frozen=True)
 class PublicDefaults:
-    """Resolved project-level defaults for one public schema v2 profile."""
+    """Resolved project-level defaults for a device profile."""
 
     hardware_include: str | None = None
     debug_serial: str = "Serial"
@@ -184,7 +183,6 @@ def build_options(
     table: TomlTable,
     prefix: str,
     defines: TomlTable,
-    raw_define_paths: list[str],
     inherited: TimingDefaults = TimingDefaults(),
 ) -> BuildOptions:
     """Read project and device sections in the same order, with expert flags last."""
@@ -195,10 +193,8 @@ def build_options(
     flags: list[str] = []
     _apply_features(section("features"), defines, prefix + "features")
     timing = _apply_timing(section("timing"), defines, prefix + "timing", inherited)
-    _apply_serial(section("serial"), defines, flags, prefix + "serial")
-    _apply_advanced(
-        section("advanced"), defines, flags, prefix + "advanced", raw_define_paths
-    )
+    _apply_serial(section("serial"), defines, prefix + "serial")
+    _apply_advanced(section("advanced"), defines, flags, prefix + "advanced")
     return BuildOptions(defines, flags, timing)
 
 
@@ -220,7 +216,7 @@ def _apply_features(table: TomlTable, defines: TomlTable, path: str) -> None:
         path,
     )
     if "codec" in table:
-        codec = values.expect_string(table["codec"], f"{path}.codec").lower()
+        codec = values.expect_string(table["codec"], f"{path}.codec")
         if codec not in CODECS:
             choices = ", ".join(sorted(CODECS))
             fail(f"{path}.codec must be one of: {choices}.")
@@ -274,7 +270,7 @@ def _apply_constexpr_ctor_policy(
 ) -> None:
     """Translate the public constexpr-constructor policy into expert defines."""
     if isinstance(value, str):
-        if value.lower() != "auto":
+        if value != "auto":
             fail(f'{path} must be true, false, or "auto".')
         defines["LSH_ENABLE_AGGRESSIVE_CONSTEXPR_CTORS"] = False
         defines["LSH_DISABLE_AGGRESSIVE_CONSTEXPR_CTORS"] = False
@@ -292,6 +288,13 @@ def _include_define_value(value: TomlValue, path: str) -> TomlValue:
     if header.startswith(("<", '"')):
         return header
     return f'"{header}"'
+
+
+def heartbeat_ms(defines: TomlTable) -> tuple[int, int]:
+    """Mirror the firmware defaults after merging the per-device overrides."""
+    ping = cast("int", defines.get("CONFIG_PING_INTERVAL_MS", 10000))
+    timeout = cast("int", defines.get("CONFIG_CONNECTION_TIMEOUT_MS", ping + 200))
+    return ping, timeout
 
 
 def _apply_timing(
@@ -312,11 +315,12 @@ def _apply_timing(
                 allow_zero=allow_zero,
                 maximum=maximum,
             )
-            defines[define_name] = milliseconds
             if field_name == "long_click":
                 long_click_ms = milliseconds
             elif field_name == "super_long_click":
                 super_long_click_ms = milliseconds
+            else:
+                defines[define_name] = milliseconds
     return TimingDefaults(
         long_click_ms=long_click_ms,
         super_long_click_ms=super_long_click_ms,
@@ -326,7 +330,6 @@ def _apply_timing(
 def _apply_serial(
     table: TomlTable,
     defines: TomlTable,
-    raw_flags: list[str],
     path: str,
 ) -> None:
     """Translate serial transport tuning into defines and build flags."""
@@ -342,7 +345,7 @@ def _apply_serial(
         if field_name == "flush_after_send":
             flush_after_send = values.expect_bool(value, f"{path}.{field_name}")
             defines[define_name] = 1 if flush_after_send else 0
-        elif field_name in {"timeout", "msgpack_frame_idle_timeout"}:
+        elif field_name == "msgpack_frame_idle_timeout":
             defines[define_name] = values.parse_duration_ms(
                 value, f"{path}.{field_name}", allow_zero=True, maximum=UINT8_MAX
             )
@@ -352,13 +355,47 @@ def _apply_serial(
             )
     for field_name, flag_name in SERIAL_BUFFER_FLAG_MAP.items():
         if field_name in table:
-            buffer_size = values.expect_int(
+            defines[flag_name] = values.expect_int(
                 table[field_name],
                 f"{path}.{field_name}",
                 2,
                 SERIAL_INTEGER_LIMITS[field_name],
             )
-            raw_flags.append(f"-D {flag_name}={buffer_size}")
+
+
+# The parser must be the single authority for settings also used by the
+# generated scanner, the AVR framework or the exported serial contract.
+STANDARD_FIELDS = {
+    **{macro: f"features.{key}" for key, macro in FEATURE_DEFINE_MAP.items()},
+    **{spec[0]: f"timing.{key}" for key, spec in TIMING_DEFINE_MAP.items()},
+    **{
+        macro: f"serial.{key}"
+        for key, macro in (SERIAL_DEFINE_MAP | SERIAL_BUFFER_FLAG_MAP).items()
+    },
+    "CONFIG_MSG_PACK": "features.codec",
+    "CONFIG_BENCH_ITERATIONS": "features.bench_iterations",
+    "LSH_ENABLE_AGGRESSIVE_CONSTEXPR_CTORS": "features.aggressive_constexpr_ctors",
+    "LSH_DISABLE_AGGRESSIVE_CONSTEXPR_CTORS": "features.aggressive_constexpr_ctors",
+    "LSH_ETL_PROFILE_OVERRIDE_HEADER": "features.etl_profile_override_header",
+    "LSH_CUSTOM_USER_CONFIG_HEADER": "generator.user_config_header",
+    "LSH_CUSTOM_STATIC_CONFIG_ROUTER_HEADER": "generator.static_config_router_header",
+    "LSH_HARDWARE_INCLUDE": "controller.hardware_include",
+    "CONFIG_COM_SERIAL_TIMEOUT_MS": "serial.msgpack_frame_idle_timeout",
+    "CONFIG_LCNB_TIMEOUT_MS": (
+        "timing.network_click_ack_timeout and "
+        "timing.network_click_confirm_retry_timeout"
+    ),
+}
+UNSUPPORTED_MACROS = {"LSH_NETWORK_CLICKS", "LSH_COMPACT_ACTUATOR_SWITCH_TIMES"}
+
+
+def _check_extension_macro(name: str, path: str) -> None:
+    if name in STANDARD_FIELDS:
+        fail(f"{path}: use {STANDARD_FIELDS[name]} instead of {name}.")
+    if name.startswith("LSH_BUILD_"):
+        fail(f"{path}: {name} is reserved for device selection.")
+    if name in UNSUPPORTED_MACROS:
+        fail(f"{path}: {name} is not supported.")
 
 
 def _apply_advanced(
@@ -366,29 +403,22 @@ def _apply_advanced(
     defines: TomlTable,
     raw_flags: list[str],
     path: str,
-    raw_define_paths: list[str],
 ) -> None:
-    """Apply expert-only escape hatches after semantic defaults."""
+    """Allow extensions without overriding settings resolved from the TOML."""
     values.reject_unknown(table, {"defines", "build_flags"}, path)
-    if "defines" in table:
-        advanced = values.expect_table(table["defines"], f"{path}.defines")
-        for name, value in advanced.items():
-            field_path = f"{path}.defines.{name}"
-            values.validate_macro(name, field_path)
-            if name in {"LSH_NETWORK_CLICKS", "LSH_COMPACT_ACTUATOR_SWITCH_TIMES"}:
-                fail(f"{field_path} is no longer supported.")
-            if not isinstance(value, (str, bool, int)):
-                fail(f"{field_path} must be a string, boolean or integer.")
-            raw_define_paths.append(field_path)
-        for field in ("long_click", "super_long_click"):
-            macro = TIMING_DEFINE_MAP[field][0]
-            if macro in advanced:
-                fail(f"{path}.defines.{macro}: use timing.{field}.")
-        defines.update(advanced)
-    raw_value = table.get("build_flags")
-    if raw_value is not None:
-        flags = values.strings(raw_value, f"{path}.build_flags")
-        for field in ("long_click", "super_long_click"):
-            if re.search(rf"-D\s*{TIMING_DEFINE_MAP[field][0]}\b", " ".join(flags)):
-                fail(f"{path}.build_flags: use timing.{field}.")
-        raw_flags.extend(flags)
+    advanced = values.expect_table(table.get("defines", {}), f"{path}.defines")
+    for name, value in advanced.items():
+        field_path = f"{path}.defines.{name}"
+        values.validate_macro(name, field_path)
+        _check_extension_macro(name, field_path)
+        if not isinstance(value, (str, bool, int)):
+            fail(f"{field_path} must be a string, boolean or integer.")
+        defines[name] = value
+
+    flags = values.strings(table.get("build_flags", []), f"{path}.build_flags")
+    # PlatformIO accepts both "-DFOO" and "-D", "FOO" in the flags list.
+    for name in re.findall(
+        r"""(?:^|\s)["']?-[DU]\s*["']?([A-Za-z_][A-Za-z0-9_]*)""", " ".join(flags)
+    ):
+        _check_extension_macro(name, f"{path}.build_flags")
+    raw_flags.extend(flags)

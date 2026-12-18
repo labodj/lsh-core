@@ -5,10 +5,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from build_starters import check_dependencies
 from check_registry_package import REQUIRED_FILES, verify
 
 
 class PackageContentsTest(unittest.TestCase):
+    def test_starter_cannot_require_a_checkout(self):
+        pin = "    labodj/lsh-core @ 5.0.0\n"
+        check_dependencies(pin, "maxi", "5.0.0")
+        for path in ("file:///tmp/core", "symlink://local", "../lib", r"..\lib"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "standalone"):
+                check_dependencies(pin + "    " + path, "maxi", "5.0.0")
+
     def test_forbidden_entries_in_otherwise_valid_package(self):
         for extra in (None, "nested/vendor/extra"):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as tmp:

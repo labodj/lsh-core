@@ -35,24 +35,32 @@ The example targets a Controllino Maxi. For another Arduino-compatible AVR board
 
 ## First Build
 
-Copy the
-[one-button folder](https://github.com/labodj/lsh-core/tree/main/examples/one-button) to
-your project directory. Open that copy in PlatformIO and select **Build**. From a source
-checkout, the equivalent command is
+Download the project for your board from the table below. Extract the matching ZIP and
+open the folder containing `platformio.ini` in PlatformIO. Select **Build** or run the
+following command there.
 
 ```bash
-platformio run -d examples/one-button
+platformio run
 ```
 
-Look for `.pio/build/kitchen_release/firmware.hex` inside the example. Uploading the
-program to the controller is a [separate step](#building-and-uploading).
+| Controller                | Project                                                                                                    | Output folder under `.pio/build/` |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Controllino Maxi          | [lsh-core-maxi.zip](https://github.com/labodj/lsh-core/releases/latest/download/lsh-core-maxi.zip)         | `kitchen_release`                 |
+| Arduino Mega 2560         | [lsh-core-mega2560.zip](https://github.com/labodj/lsh-core/releases/latest/download/lsh-core-mega2560.zip) | `mega2560_fast_release`           |
+| Arduino Uno               | [lsh-core-uno.zip](https://github.com/labodj/lsh-core/releases/latest/download/lsh-core-uno.zip)           | `uno_release`                     |
+| Arduino Nano (ATmega328P) | [lsh-core-nano.zip](https://github.com/labodj/lsh-core/releases/latest/download/lsh-core-nano.zip)         | `nano_release`                    |
 
-**Change the light a button controls.** Open `lsh_devices.toml`, find
+Look for `firmware.hex`. Uploading the program is a
+[separate step](#building-and-uploading). Each project builds independently.
+
+**Try a local edit on the Maxi.** Open `lsh_devices.toml`, find
 `[devices.kitchen.buttons.door]` and change `short = "ceiling"` to `short = "desk"`.
 Build again. The same button on A0 now targets relay R1 instead of R0. Keep
 `lsh_devices.lock.toml` with your configuration so the IDs stay the same.
 
-For multiple controllers, see the
+From a source checkout, run `platformio run -d examples/one-button` for the
+[Maxi example](https://github.com/labodj/lsh-core/tree/main/examples/one-button). For
+multiple controllers, see the
 [two-controller project](https://github.com/labodj/lsh-core/tree/main/examples/multi-device-project).
 Run `platformio run -d examples/multi-device-project -e J1_release` from the checkout.
 `J2_release` adds a network click with local fallback.
@@ -88,7 +96,7 @@ to install the library and configure its pre-build hook.
 User-authored configuration lives in TOML:
 
 ```toml
-schema_version = 2
+schema_version = 3
 preset = "controllino-maxi/fast-msgpack"
 
 [controller]
@@ -200,7 +208,7 @@ is available.
 - [DOCS.md](https://github.com/labodj/lsh-core/blob/main/DOCS.md): repository
   documentation map
 - [docs/static-toml-config.md](https://github.com/labodj/lsh-core/blob/main/docs/static-toml-config.md):
-  schema v2 reference
+  device settings reference
 - [docs/cookbook.md](https://github.com/labodj/lsh-core/blob/main/docs/cookbook.md):
   configuration recipes
 - [docs/feature-flags.md](https://github.com/labodj/lsh-core/blob/main/docs/feature-flags.md):
@@ -242,6 +250,7 @@ test has passed. That test packs the current checkout, verifies that the TOML ge
 and schema are present, rejects local cache/build directories and builds a temporary
 consumer project from the packed archive. A manual **CI & Release** run performs the
 checks even on a tag. Only pushing a version tag starts publication in this workflow.
+The release ZIPs wait for the tagged library to be installable from the Registry.
 
 Manual release commands:
 
@@ -254,5 +263,5 @@ platformio pkg publish --owner labodj --type library --no-interactive
 After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^5.0.0
+lib_deps = labodj/lsh-core @ ^6.0.0
 ```

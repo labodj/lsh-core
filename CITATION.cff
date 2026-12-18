@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use Labo Smart Home Core in your work, please cite this release."
 title: "Labo Smart Home Core"
 type: software
-version: "5.0.0"
-date-released: "2026-12-16"
+version: "6.0.0"
+date-released: "2026-12-18"
 authors:
   - family-names: "Labardi"
     given-names: "Jacopo"

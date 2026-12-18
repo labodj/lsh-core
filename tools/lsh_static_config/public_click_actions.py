@@ -97,18 +97,12 @@ def _scene(
     return steps
 
 
-def _action_table(
-    raw: TomlValue, kind: str, path: str, aliases: ActionAliasContext
-) -> TomlTable:
+def _action_table(raw: TomlValue, kind: str, path: str) -> TomlTable:
     """Expand a compact assignment without interpreting a relay name as a command."""
     if raw is True:
         fail(f"{path}=true is ambiguous. Set a target, a scene or an explicit action.")
     if isinstance(raw, (str, list)):
         table: TomlTable = {"targets": raw}
-        if kind == "super_long" and raw == "all_off":
-            if raw in aliases.actuator_names or raw in aliases.groups:
-                fail(f"{path} is ambiguous. Specify targets or action.")
-            table = {"action": "all_off"}
     else:
         table = values.expect_table(raw, path)
     fields = {"targets", "scene"}
@@ -129,7 +123,7 @@ def parse_click_action(
     path = f"{button}.{kind}"
     if raw is None or raw is False:
         return ClickAction()
-    table = _action_table(raw, kind, path, aliases)
+    table = _action_table(raw, kind, path)
     result = ClickAction(enabled=True, time_ms=default_ms)
     if "after" in table:
         result.time_ms = values.parse_duration_ms(

@@ -1,8 +1,9 @@
 # lsh-core Configuration Cookbook
 
-This cookbook collects deployment-oriented `lsh_devices.toml` recipes for schema v2.
-Each recipe is declarative and generator-friendly: the TOML remains easy to read, while
-the emitted C++ stays static and specialized for the selected device.
+Open your existing `lsh_devices.toml` in a text editor. Keep the names, pins and lock
+file for anything already wired. Change just the field you need. The Maxi recipes below
+work together in order. When copying a recipe into an existing installation, edit any
+matching table in place and use free pins.
 
 For a complete file that combines several recipes, see
 [`examples/cookbook/lsh_devices.toml`](../examples/cookbook/lsh_devices.toml).
@@ -56,7 +57,7 @@ python3 "$GENERATOR" lsh_devices.toml --write-vscode-schema
 ## One Relay, One Button, One Indicator
 
 ```toml
-schema_version = 2
+schema_version = 3
 preset = "controllino-maxi/fast-msgpack"
 
 [devices.kitchen]
@@ -77,6 +78,33 @@ when = "ceiling"
 This is the smallest practical local loop: a short press toggles the relay and the
 indicator mirrors it.
 
+## Change a button or a hold time
+
+To move a light between two existing buttons, exchange their short actions. Leave both
+pin assignments in place. Add either or both timed actions to the same button. This
+second button uses 900 ms for this hold, overriding the device value of 700 ms and the
+global value of 500 ms.
+
+```toml
+[timing]
+long_click = "500ms"
+super_long_click = "2s"
+
+[devices.kitchen.timing]
+long_click = "700ms"
+
+[devices.kitchen.buttons.side]
+pin = "A7"
+short = "ceiling"
+long = { after = "900ms", action = "on", targets = "ceiling" }
+super_long = { action = "off", targets = "ceiling" }
+```
+
+With only a short action, the light changes on press after debounce. Adding a timed
+action moves the short action to release, provided no hold threshold fired. A continuous
+hold can switch this light on at 900 ms and off at 2 s. Without custom values, long and
+super-long use 400 ms and 1 s.
+
 ## Auto-Off Guard
 
 ```toml
@@ -86,7 +114,7 @@ auto_off = "45m"
 ```
 
 Use `auto_off` for regular latched outputs that may be left on accidentally. The relay
-still behaves like an ordinary ON/OFF actuator; the generated runtime only adds the
+still behaves like an ordinary ON/OFF actuator. The generated runtime only adds the
 guard timer.
 
 ## Momentary Pulse Output
@@ -107,6 +135,9 @@ generated ON path starts or restarts the pulse. OFF cancels it.
 ## Local Groups
 
 ```toml
+[devices.kitchen.actuators.ambient]
+pin = "R3"
+
 [devices.kitchen.groups]
 main_lights = ["ceiling", "worktop", "ambient"]
 
@@ -118,7 +149,10 @@ long = { action = "off", targets = "main_lights" }
 
 To have this button operate only the worktop light, change `short` to `"worktop"`. Keep
 the group definition if another action still uses it. Choose names distinct from your
-relays. The generator resolves groups at build time.
+relays. Remove a member once in the group and all its buttons, scenes and indicators
+follow. A short action inverts each relay independently. For a long group toggle, all
+relays switch ON if fewer than half are ON. Otherwise all switch OFF, including on a
+tie.
 
 ## Scenes
 
@@ -153,8 +187,8 @@ whole device.
 pin = "R6"
 protected = true
 
-[devices.kitchen.buttons.door]
-pin = "A0"
+[devices.kitchen.buttons.shutdown]
+pin = "A6"
 short = "ceiling"
 super_long = { action = "all_off" }
 ```
@@ -172,7 +206,10 @@ long = { network = true, fallback = "do_nothing" }
 
 This sends the click through the bridge path and does nothing locally if the network
 path fails. If a button needs to keep acting locally when the network is down, combine
-`network = true`, `fallback = "local"` and local targets.
+`network = true`, `fallback = "local"` and local targets. Pair the press with a
+[coordinator rule](https://github.com/labodj/labo-smart-home/blob/main/examples/README.md#control-another-room)
+using the same controller, button name and press type. If you implement your own
+coordinator, handle that event there.
 
 ## Motor Direction Interlock
 
@@ -195,7 +232,7 @@ The rule is applied consistently to local clicks, scenes and bridge commands.
 ```toml
 [devices.kitchen.indicators.any_light_led]
 pin = "D1"
-when = { any = ["ceiling", "worktop", "ambient"] }
+when = { any = "main_lights" }
 
 [devices.kitchen.indicators.cooking_led]
 pin = "D2"
@@ -203,8 +240,11 @@ when = { all = ["ceiling", "worktop"] }
 
 [devices.kitchen.indicators.majority_led]
 pin = "D3"
-when = { majority = ["ceiling", "worktop", "ambient"] }
+when = { majority = "main_lights" }
 ```
+
+Use a group with `any`, `all` or `majority` to keep the indicator in sync when you
+change its members.
 
 Indicators are computed directly from generated actuator references. Use the mode that
 matches the panel label instead of adding external logic.
@@ -212,7 +252,7 @@ matches the panel label instead of adding external logic.
 ## Generic Arduino AVR Board
 
 ```toml
-schema_version = 2
+schema_version = 3
 preset = "arduino-generic/json"
 
 [controller]
@@ -237,20 +277,27 @@ short = "relay"
 Start generic boards with numeric Arduino pins and `fast_io = false`. Once the profile
 builds and passes static analysis, enable faster codecs or direct-port I/O deliberately.
 
-## Release Checklist
+## Check changes before building
 
-From the same project directory, check the controller profile before flashing. The
-optional `--format-config` command rewrites the TOML and removes comments except the
-editor schema directive. To keep handwritten formatting and notes, skip that line and
-use only `--check` in the final command.
+Run these commands from the project directory. Check the names, members, thresholds and
+local fallback before you build the affected environment.
 
 ```bash
+python3 "$GENERATOR" lsh_devices.toml --explain
 python3 "$GENERATOR" lsh_devices.toml --doctor
-python3 "$GENERATOR" lsh_devices.toml --format-config
 python3 "$GENERATOR" lsh_devices.toml --write-vscode-schema
 python3 "$GENERATOR" lsh_devices.toml
-python3 "$GENERATOR" lsh_devices.toml --check --check-format
+python3 "$GENERATOR" lsh_devices.toml --check
 ```
 
-Commit `lsh_devices.toml`, `lsh_devices.lock.toml` when IDs are auto-assigned, and the
-local schema if you want editor autocomplete to work immediately after checkout.
+Formatting is optional. If you pasted the recipes in this guide's order, the following
+check can report `stale-format` even when the configuration is valid. It checks the
+layout without rewriting your file.
+
+```bash
+python3 "$GENERATOR" lsh_devices.toml --check-format
+```
+
+The optional rewrite flag `--format-config` removes comments except for the editor
+schema directive. Try it only on a copy. Normal generation keeps the TOML intact. Save
+both `lsh_devices.toml` and `lsh_devices.lock.toml`.

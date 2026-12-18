@@ -1,10 +1,8 @@
 # Feature Flags and Compile-Time Tuning
 
 `lsh-core` is designed for small controllers, so some choices are fixed at compile time.
-For typical projects, start with semantic TOML fields and only fall back to raw
-`CONFIG_*` defines when a profile needs a setting that the schema does not expose yet.
-
-For schema v2, prefer this shape:
+Use the dedicated TOML fields for standard settings. The tables below show the compiler
+names and defaults for firmware developers.
 
 ```toml
 [features]
@@ -20,15 +18,9 @@ bridge_baud = 500000
 max_rx_bytes_per_loop = 64
 ```
 
-Use the advanced override only when needed:
-
-```toml
-[advanced.defines]
-CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP = 64
-```
-
-PlatformIO-wide defaults can still live in `platformio.ini` when they are intentionally
-shared by every environment.
+Reserve `[advanced.defines]` for extensions. Use `[devices.panel.serial]` to vary
+receiver limits for a particular device. Keep any external PlatformIO flags consistent
+with the TOML so the generated serial contract describes the build.
 
 ## Recommended Baseline
 
@@ -79,16 +71,13 @@ where the button scan path is performance-sensitive.
 
 ## Timing
 
-| Define                                          | Default                  | Meaning                                                     |
-| ----------------------------------------------- | ------------------------ | ----------------------------------------------------------- |
-| `CONFIG_ACTUATOR_DEBOUNCE_TIME_MS`              | `100U`                   | Minimum interval between two switches of the same actuator. |
-| `CONFIG_CLICKABLE_DEBOUNCE_TIME_MS`             | `20U`                    | Button debounce threshold.                                  |
-| `CONFIG_CLICKABLE_SCAN_INTERVAL_MS`             | `1U`                     | Minimum elapsed time between input scan passes.             |
-| `CONFIG_CLICKABLE_LONG_CLICK_TIME_MS`           | `400U`                   | Default long-click threshold.                               |
-| `CONFIG_CLICKABLE_SUPER_LONG_CLICK_TIME_MS`     | `1000U`                  | Default super-long-click threshold.                         |
-| `CONFIG_LCNB_TIMEOUT_MS`                        | `1000U`                  | Compatibility default for network-click timeout settings.   |
-| `CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS`           | `CONFIG_LCNB_TIMEOUT_MS` | ACK timeout before fallback is applied.                     |
-| `CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS` | `CONFIG_LCNB_TIMEOUT_MS` | Retry budget for `NETWORK_CLICK_CONFIRM` after ACK is seen. |
+| Define                                          | Default | Meaning                                                     |
+| ----------------------------------------------- | ------- | ----------------------------------------------------------- |
+| `CONFIG_ACTUATOR_DEBOUNCE_TIME_MS`              | `100U`  | Minimum interval between two switches of the same actuator. |
+| `CONFIG_CLICKABLE_DEBOUNCE_TIME_MS`             | `20U`   | Button debounce threshold.                                  |
+| `CONFIG_CLICKABLE_SCAN_INTERVAL_MS`             | `1U`    | Minimum elapsed time between input scan passes.             |
+| `CONFIG_NETWORK_CLICK_ACK_TIMEOUT_MS`           | `1000U` | ACK timeout before fallback is applied.                     |
+| `CONFIG_NETWORK_CLICK_CONFIRM_RETRY_TIMEOUT_MS` | `1000U` | Retry budget for `NETWORK_CLICK_CONFIRM` after ACK is seen. |
 
 In generated TOML profiles configure the scanner with `timing.long_click` and
 `timing.super_long_click`. Use the per-action `after` field for individual buttons.
@@ -102,22 +91,21 @@ serial fairness and CPU headroom.
 
 ## Serial and Bridge Runtime
 
-| Define                                            | Default                        | Meaning                                                                   |
-| ------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------- |
-| `CONFIG_PING_INTERVAL_MS`                         | `10000U`                       | Interval for controller-to-bridge pings.                                  |
-| `CONFIG_CONNECTION_TIMEOUT_MS`                    | `PING_INTERVAL_MS + 200U`      | Time after the last bridge message before the link is considered lost.    |
-| `CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS`            | `250U`                         | BOOT retry interval while bridge startup is incomplete.                   |
-| `CONFIG_BRIDGE_AWAIT_STATE_TIMEOUT_MS`            | `1500U`                        | Timeout while waiting for the bridge to request authoritative state.      |
-| `CONFIG_DEBUG_SERIAL_BAUD`                        | `115200U`                      | Debug serial baud when `LSH_DEBUG` is enabled.                            |
-| `CONFIG_COM_SERIAL_BAUD`                          | `250000U`                      | Controller-to-bridge UART baud.                                           |
-| `CONFIG_COM_SERIAL_TIMEOUT_MS`                    | `5U`                           | Compatibility timeout used as the default incomplete-frame cleanup value. |
-| `CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS` | `CONFIG_COM_SERIAL_TIMEOUT_MS` | Timeout used to drop one incomplete framed MsgPack payload.               |
-| `CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP`      | mode-derived                   | Maximum complete bridge payloads dispatched in one loop pass.             |
-| `CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP`         | mode-derived                   | Maximum raw UART bytes drained in one loop pass.                          |
-| `CONFIG_COM_SERIAL_FLUSH_AFTER_SEND`              | debug: `1`, release: `0`       | Whether to flush the serial link after each payload.                      |
-| `CONFIG_DELAY_AFTER_RECEIVE_MS`                   | `50U`                          | Quiet window after any valid frame, including a ping.                     |
-| `CONFIG_NETWORK_CLICK_CHECK_INTERVAL_MS`          | `50U`                          | Pending network-click polling interval.                                   |
-| `CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS`     | `1000U`                        | Auto-off scan interval.                                                   |
+| Define                                            | Default                   | Meaning                                                                |
+| ------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------- |
+| `CONFIG_PING_INTERVAL_MS`                         | `10000U`                  | Interval for controller-to-bridge pings.                               |
+| `CONFIG_CONNECTION_TIMEOUT_MS`                    | `PING_INTERVAL_MS + 200U` | Time after the last bridge message before the link is considered lost. |
+| `CONFIG_BRIDGE_BOOT_RETRY_INTERVAL_MS`            | `250U`                    | BOOT retry interval while bridge startup is incomplete.                |
+| `CONFIG_BRIDGE_AWAIT_STATE_TIMEOUT_MS`            | `1500U`                   | Timeout while waiting for the bridge to request authoritative state.   |
+| `CONFIG_DEBUG_SERIAL_BAUD`                        | `115200U`                 | Debug serial baud when `LSH_DEBUG` is enabled.                         |
+| `CONFIG_COM_SERIAL_BAUD`                          | `250000U`                 | Controller-to-bridge UART baud.                                        |
+| `CONFIG_COM_SERIAL_MSGPACK_FRAME_IDLE_TIMEOUT_MS` | `5U`                      | Timeout used to drop one incomplete framed MsgPack payload.            |
+| `CONFIG_COM_SERIAL_MAX_RX_PAYLOADS_PER_LOOP`      | `4U`                      | Maximum complete bridge payloads dispatched in one loop pass.          |
+| `CONFIG_COM_SERIAL_MAX_RX_BYTES_PER_LOOP`         | mode-derived              | Maximum raw UART bytes drained in one loop pass.                       |
+| `CONFIG_COM_SERIAL_FLUSH_AFTER_SEND`              | debug: `1`, release: `0`  | Whether to flush the serial link after each payload.                   |
+| `CONFIG_DELAY_AFTER_RECEIVE_MS`                   | `50U`                     | Quiet window after any valid frame, including a ping.                  |
+| `CONFIG_NETWORK_CLICK_CHECK_INTERVAL_MS`          | `50U`                     | Pending network-click polling interval.                                |
+| `CONFIG_ACTUATORS_AUTO_OFF_CHECK_INTERVAL_MS`     | `1000U`                   | Auto-off scan interval.                                                |
 
 With continuous traffic, the first pending change starts a deadline of four quiet
 windows (200 ms by default). Later changes update the snapshot without restarting that
@@ -154,22 +142,14 @@ common Arduino/PlatformIO case. It sets only the library policy settings that ar
 of the current project assumptions while ETL continues to auto-detect compiler and
 language support through `etl/profiles/auto.h`.
 
-If a target needs a different ETL setup, use a small project-owned override:
+For a custom ETL profile, keep the override header in your project's include directory.
+Set its name in the wiring TOML.
 
-1. Create a header such as `include/lsh_etl_profile_override.h`.
-2. Pass `LSH_ETL_PROFILE_OVERRIDE_HEADER` and point it at that header.
-3. In the header, redefine only the ETL settings the target really needs.
-
-Example:
-
-```cpp
-// include/lsh_etl_profile_override.h
-#pragma once
-
-#undef ETL_CHECK_PUSH_POP
-#define ETL_THROW_EXCEPTIONS
+```toml
+[features]
+etl_profile_override_header = "lsh_etl_profile_override.h"
 ```
 
-The bundled multi-device example demonstrates the same hook in
-[`examples/multi-device-project/include/lsh_etl_profile_override.h`](../examples/multi-device-project/include/lsh_etl_profile_override.h)
-and its matching PlatformIO flag.
+The [multi-device example](../examples/multi-device-project/lsh_devices.toml) loads
+[this header](../examples/multi-device-project/include/lsh_etl_profile_override.h). Only
+override settings the target supports.

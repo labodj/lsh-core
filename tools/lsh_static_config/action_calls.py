@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .action_bodies import render_minority_on, render_u8_sum_declaration
 from .cpp import u8, u16
-from .topology import actuator_name_at
+from .topology import actuator_name_at, unprotected_actuator_indexes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -346,3 +347,70 @@ def render_short_action_calls(
         for actuator_index in links
     )
     return calls, cached_time
+
+
+def _scene_calls(
+    device: DeviceConfig, steps: Sequence[tuple[str, list[int]]]
+) -> list[str]:
+    shared_time = sum(len(indexes) for _, indexes in steps) > 1
+    return render_action_step_calls(device, steps, cached_time=shared_time)
+
+
+def _set_calls(device: DeviceConfig, links: Sequence[int], state: str) -> list[str]:
+    return [
+        render_set_state_call(device, index, state, cached_time=len(links) > 1)
+        for index in links
+    ]
+
+
+def render_long_action_calls(
+    device: DeviceConfig,
+    profile: StaticProfileData,
+    index: int,
+    *,
+    indent: str,
+    outer_indent_width: int = 0,
+) -> tuple[list[str], list[str]]:
+    """Read the whole group before changing any relay, including on fallback."""
+    steps = profile.long_step_sets[index]
+    if steps:
+        return [], _scene_calls(device, steps)
+    links = profile.long_link_sets[index]
+    operation = device.clickables[index].long.click_type
+    if not links or operation != "NORMAL":
+        state = "true" if operation == "ON_ONLY" else "false"
+        return [], _set_calls(device, links, state)
+
+    terms = [
+        f"static_cast<uint8_t>({actuator_name_at(device, relay)}.getState())"
+        for relay in links
+    ]
+    lines = render_u8_sum_declaration(
+        "actuatorsLongOn",
+        terms,
+        indent=indent,
+        outer_indent_width=outer_indent_width,
+        group_toggle=True,
+    )
+    lines.append(f"{indent}const bool stateToSet = {render_minority_on(len(links))};")
+    return lines, _set_calls(device, links, "stateToSet")
+
+
+def render_super_long_action_calls(
+    device: DeviceConfig, profile: StaticProfileData, index: int, *, inline: bool
+) -> list[str]:
+    """Only the hot scan path inlines the complete all-off operation."""
+    steps = profile.super_long_step_sets[index]
+    if steps:
+        return _scene_calls(device, steps)
+    if device.clickables[index].super_long.click_type == "ALL_OFF":
+        if not inline:
+            return ["turnOffUnprotectedActuators()"]
+        links = unprotected_actuator_indexes(device)
+    else:
+        links = [
+            relay
+            for relay in profile.super_long_link_sets[index]
+            if not device.actuators[relay].protected
+        ]
+    return _set_calls(device, links, "false")

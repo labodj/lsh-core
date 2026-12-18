@@ -40,9 +40,6 @@
 #endif
 #undef LSH_STATIC_CONFIG_RESOURCE_PASS
 
-/// Advertise generated topology support to the compatibility layer.
-#define CONFIG_HAS_STATIC_CONFIG 1
-
 #ifndef LSH_STATIC_CONFIG_CLICKABLES
 #error "LSH_STATIC_CONFIG_CLICKABLES must be defined by the static profile."
 #endif
@@ -186,51 +183,19 @@ static constexpr uint8_t CONFIG_MAX_ACTUATOR_ID =
 static_assert(LSH_STATIC_CONFIG_SHORT_CLICK_ACTUATOR_LINKS >= 0, "LSH_STATIC_CONFIG_SHORT_CLICK_ACTUATOR_LINKS must be non-negative.");
 static_assert(LSH_STATIC_CONFIG_SHORT_CLICK_ACTUATOR_LINKS <= CONFIG_CLICKABLE_ACTUATOR_LINKS_WORST_CASE,
               "LSH_STATIC_CONFIG_SHORT_CLICK_ACTUATOR_LINKS exceeds the clickable*actuator worst case.");
-static constexpr uint16_t CONFIG_MAX_SHORT_CLICK_ACTUATOR_LINKS =
-    LSH_STATIC_CONFIG_SHORT_CLICK_ACTUATOR_LINKS;  //!< Logical maximum of short-click links in the whole device.
 
 static_assert(LSH_STATIC_CONFIG_LONG_CLICK_ACTUATOR_LINKS >= 0, "LSH_STATIC_CONFIG_LONG_CLICK_ACTUATOR_LINKS must be non-negative.");
 static_assert(LSH_STATIC_CONFIG_LONG_CLICK_ACTUATOR_LINKS <= CONFIG_CLICKABLE_ACTUATOR_LINKS_WORST_CASE,
               "LSH_STATIC_CONFIG_LONG_CLICK_ACTUATOR_LINKS exceeds the clickable*actuator worst case.");
-static constexpr uint16_t CONFIG_MAX_LONG_CLICK_ACTUATOR_LINKS =
-    LSH_STATIC_CONFIG_LONG_CLICK_ACTUATOR_LINKS;  //!< Logical maximum of long-click links in the whole device.
 
 static_assert(LSH_STATIC_CONFIG_SUPER_LONG_CLICK_ACTUATOR_LINKS >= 0,
               "LSH_STATIC_CONFIG_SUPER_LONG_CLICK_ACTUATOR_LINKS must be non-negative.");
 static_assert(LSH_STATIC_CONFIG_SUPER_LONG_CLICK_ACTUATOR_LINKS <= CONFIG_CLICKABLE_ACTUATOR_LINKS_WORST_CASE,
               "LSH_STATIC_CONFIG_SUPER_LONG_CLICK_ACTUATOR_LINKS exceeds the clickable*actuator worst case.");
-static constexpr uint16_t CONFIG_MAX_SUPER_LONG_CLICK_ACTUATOR_LINKS =
-    LSH_STATIC_CONFIG_SUPER_LONG_CLICK_ACTUATOR_LINKS;  //!< Logical maximum of super-long-click links in the whole device.
 
 static_assert(LSH_STATIC_CONFIG_INDICATOR_ACTUATOR_LINKS >= 0, "LSH_STATIC_CONFIG_INDICATOR_ACTUATOR_LINKS must be non-negative.");
 static_assert(LSH_STATIC_CONFIG_INDICATOR_ACTUATOR_LINKS <= CONFIG_INDICATOR_ACTUATOR_LINKS_WORST_CASE,
               "LSH_STATIC_CONFIG_INDICATOR_ACTUATOR_LINKS exceeds the indicator*actuator worst case.");
-static constexpr uint16_t CONFIG_MAX_INDICATOR_ACTUATOR_LINKS =
-    LSH_STATIC_CONFIG_INDICATOR_ACTUATOR_LINKS;  //!< Logical maximum of indicator-to-actuator links in the whole device.
-
-// ETL arrays must have a strictly positive compile-time capacity.
-// A device may legitimately configure zero links of one category, so the
-// runtime keeps two numbers:
-// - CONFIG_MAX_*_LINKS: the real logical maximum used for validation
-// - CONFIG_*_STORAGE_CAPACITY: the physical ETL capacity, clamped to at least 1
-//
-// When the logical maximum is zero, the extra ETL slot is never used at runtime.
-static constexpr uint16_t CONFIG_SHORT_CLICK_ACTUATOR_LINK_STORAGE_CAPACITY =
-    (CONFIG_MAX_SHORT_CLICK_ACTUATOR_LINKS == 0U)
-        ? 1U
-        : CONFIG_MAX_SHORT_CLICK_ACTUATOR_LINKS;  //!< Physical ETL storage capacity for short-click links, clamped to at least one slot.
-static constexpr uint16_t CONFIG_LONG_CLICK_ACTUATOR_LINK_STORAGE_CAPACITY =
-    (CONFIG_MAX_LONG_CLICK_ACTUATOR_LINKS == 0U)
-        ? 1U
-        : CONFIG_MAX_LONG_CLICK_ACTUATOR_LINKS;  //!< Physical ETL storage capacity for long-click links, clamped to at least one slot.
-static constexpr uint16_t CONFIG_SUPER_LONG_CLICK_ACTUATOR_LINK_STORAGE_CAPACITY =
-    (CONFIG_MAX_SUPER_LONG_CLICK_ACTUATOR_LINKS == 0U)
-        ? 1U
-        : CONFIG_MAX_SUPER_LONG_CLICK_ACTUATOR_LINKS;  //!< Physical ETL storage capacity for super-long-click links, clamped to at least one slot.
-static constexpr uint16_t CONFIG_INDICATOR_ACTUATOR_LINK_STORAGE_CAPACITY =
-    (CONFIG_MAX_INDICATOR_ACTUATOR_LINKS == 0U)
-        ? 1U
-        : CONFIG_MAX_INDICATOR_ACTUATOR_LINKS;  //!< Physical ETL storage capacity for indicator links, clamped to at least one slot.
 
 static constexpr HardwareSerial *const CONFIG_COM_SERIAL = LSH_COM_SERIAL();      //!< Serial port used for the controller-to-bridge link.
 static constexpr HardwareSerial *const CONFIG_DEBUG_SERIAL = LSH_DEBUG_SERIAL();  //!< Serial port used for local debug output.

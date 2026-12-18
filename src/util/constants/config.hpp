@@ -29,10 +29,9 @@ namespace constants
 {
 /**
  * @brief Resource limits derived from `lsh_user_config.hpp`.
- * @details `internal/user_config_bridge.hpp` keeps the legacy `CONFIG_*`
- *          symbols used by low-level allocation code. This namespace provides
- *          the same resource-limit values from the public constants area so
- *          documentation and new code do not need to depend on internal names.
+ * @details A profile can have zero timers or network slots. The backing
+ *          containers still require capacity for one element, so iteration
+ *          and bounds checks must use the logical maximum.
  */
 namespace config
 {
@@ -41,10 +40,6 @@ static constexpr uint8_t ACTIVE_NETWORK_CLICK_STORAGE_CAPACITY = CONFIG_ACTIVE_N
 
 static constexpr uint8_t MAX_AUTO_OFF_ACTUATORS = CONFIG_MAX_AUTO_OFF_ACTUATORS;
 static constexpr uint8_t AUTO_OFF_STORAGE_CAPACITY = CONFIG_AUTO_OFF_STORAGE_CAPACITY;
-static constexpr uint16_t MAX_SHORT_CLICK_ACTUATOR_LINKS = CONFIG_MAX_SHORT_CLICK_ACTUATOR_LINKS;
-static constexpr uint16_t MAX_LONG_CLICK_ACTUATOR_LINKS = CONFIG_MAX_LONG_CLICK_ACTUATOR_LINKS;
-static constexpr uint16_t MAX_SUPER_LONG_CLICK_ACTUATOR_LINKS = CONFIG_MAX_SUPER_LONG_CLICK_ACTUATOR_LINKS;
-static constexpr uint16_t MAX_INDICATOR_ACTUATOR_LINKS = CONFIG_MAX_INDICATOR_ACTUATOR_LINKS;
 }  // namespace config
 }  // namespace constants
 

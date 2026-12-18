@@ -41,3 +41,9 @@ examples/avr-board-matrix/include/
 examples/one-button/include/
 # Generated on the first build. Keep the lock in your own copy.
 examples/one-button/lsh_devices.lock.toml
+
+# Recreated by PlatformIO or the generator from the checked-in TOML and IDs.
+examples/cookbook/include/*.hpp
+examples/cookbook/include/lsh_configs/*.hpp
+examples/multi-device-project/include/*.hpp
+examples/multi-device-project/include/lsh_configs/*.hpp

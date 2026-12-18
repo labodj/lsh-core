@@ -16,6 +16,7 @@ from .cpp import header_guard
 from .errors import fail
 from .metrics import count_active_network_clicks
 from .presets import MAXI_PIN_BANKS
+from .public_schema import heartbeat_ms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable, Iterable, Sequence
@@ -244,6 +245,12 @@ def _validate_clickable_targets(device: DeviceConfig) -> None:
     }
     for clickable in device.clickables:
         path = f"devices.{device.key}.buttons.{clickable.name}"
+        if clickable.super_long.click_type == "ALL_OFF" and len(
+            protected_actuator_names
+        ) == len(device.actuators):
+            fail(
+                f"{path}.super_long all_off requires at least one unprotected actuator."
+            )
         if clickable.super_long.click_type == "SELECTIVE":
             for target in clickable.super_long.targets:
                 if target in protected_actuator_names:
@@ -260,10 +267,11 @@ def _validate_clickable_targets(device: DeviceConfig) -> None:
             if step.operation in {"ON", "TOGGLE"}:
                 _check_indirect_off(device, clickable, step, indirect_off)
         _validate_click_timing(device, clickable)
-        if (
-            not _has_effective_short_action(clickable)
-            and not _has_effective_long_action(clickable)
-            and not _has_effective_super_long_action(device, clickable)
+        # The parser already requires a target, a scene or a network action.
+        if not (
+            clickable.short_enabled
+            or clickable.long.enabled
+            or clickable.super_long.enabled
         ):
             fail(
                 f"{path} has no effective click action. "
@@ -414,9 +422,6 @@ def validate_project(project: ProjectConfig) -> None:
 def _validate_pulse_debounce(project: ProjectConfig, device: DeviceConfig) -> None:
     """Check known timing values before generating the C++ static assertion."""
     key = "CONFIG_ACTUATOR_DEBOUNCE_TIME_MS"
-    flags = [*project.common_raw_build_flags, *device.raw_build_flags]
-    if any(key in flag for flag in flags):
-        return  # The compiler resolves raw overrides and expressions.
     debounce = (project.common_defines | device.defines).get(key, 100)
     if type(debounce) is not int:
         return
@@ -429,17 +434,13 @@ def _validate_pulse_debounce(project: ProjectConfig, device: DeviceConfig) -> No
 
 
 def _validate_connection_timeout(project: ProjectConfig, device: DeviceConfig) -> None:
-    """Leave room for the runtime's default ping timeout margin."""
-    defines = project.common_defines | device.defines
-    ping = defines.get("CONFIG_PING_INTERVAL_MS")
-    if (
-        isinstance(ping, int)
-        and ping > UINT16_MAX - 200
-        and not defines.get("CONFIG_CONNECTION_TIMEOUT_MS")
-    ):
+    """Leave room for at least one ping before declaring the link lost."""
+    ping, timeout = heartbeat_ms(project.common_defines | device.defines)
+    if not 0 < ping < timeout <= UINT16_MAX:
         fail(
-            f"devices.{device.key}.timing.ping_interval leaves no room for "
-            "the default connection_timeout (+200 ms)."
+            f"devices.{device.key}.timing requires 0 < ping_interval ({ping} ms) "
+            f"< connection_timeout ({timeout} ms) <= {UINT16_MAX} ms. "
+            "The default timeout is ping_interval + 200 ms."
         )
 
 
@@ -451,38 +452,6 @@ def _validate_device_name(device: DeviceConfig) -> None:
     name_bytes = len(device.device_name.encode("utf-8"))
     if name_bytes > UINT8_MAX:
         fail(f"{path} must be at most {UINT8_MAX} UTF-8 bytes.")
-
-
-def _has_effective_short_action(clickable: ClickableConfig) -> bool:
-    """Return true when the short-click action can change at least one actuator."""
-    return clickable.short_enabled and (
-        bool(clickable.short_targets) or bool(clickable.short_steps)
-    )
-
-
-def _has_effective_long_action(clickable: ClickableConfig) -> bool:
-    """Return true when the long-click action has a local or network effect."""
-    return clickable.long.enabled and (
-        clickable.long.network
-        or bool(clickable.long.targets)
-        or bool(clickable.long.steps)
-    )
-
-
-def _has_effective_super_long_action(
-    device: DeviceConfig,
-    clickable: ClickableConfig,
-) -> bool:
-    """Return true when the super-long action has a real local or network effect."""
-    if not clickable.super_long.enabled:
-        return False
-    if clickable.super_long.network:
-        return True
-    if clickable.super_long.steps:
-        return True
-    if clickable.super_long.click_type == "NORMAL":
-        return any(not actuator.protected for actuator in device.actuators)
-    return bool(clickable.super_long.targets)
 
 
 def _effective_click_time_ms(clickable: ClickableConfig, action_name: str) -> int:

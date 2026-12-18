@@ -30,7 +30,7 @@ references together.
 | [examples/multi-device-project](./examples/multi-device-project) | Main Controllino-style PlatformIO project with multiple generated profiles |
 | [examples/avr-board-matrix](./examples/avr-board-matrix)         | Generic Arduino AVR compatibility matrix for Mega, Uno and Nano            |
 | [examples/cookbook](./examples/cookbook)                         | Complete TOML profile used by the cookbook recipes                         |
-| [examples/all-options-toml](./examples/all-options-toml)         | Generator-only catalog of every public schema v2 option                    |
+| [examples/all-options-toml](./examples/all-options-toml)         | Generator-only catalog of every public configuration option                |
 
 ## First Controller Path
 

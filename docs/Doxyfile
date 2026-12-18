@@ -27,6 +27,9 @@ RECURSIVE              = YES
 FILE_PATTERNS          = *.hpp *.cpp *.h *.md
 EXCLUDE_PATTERNS       = */examples/*
 MARKDOWN_SUPPORT       = YES
+MARKDOWN_ID_STYLE      = GITHUB
+# Doxygen understands the fallback img but not responsive picture elements.
+FILTER_PATTERNS        = "*/README.md=python3 tools/doxygen_readme.py"
 USE_MDFILE_AS_MAINPAGE = docs/mainpage.md
 JAVADOC_AUTOBRIEF      = YES
 WARN_IF_DOC_ERROR      = YES

@@ -2,7 +2,7 @@
 
 This directory contains one complete `lsh_devices.toml` profile used by the official
 cookbook. It is intentionally generator-focused: the file is meant to show practical
-schema v2 patterns that can be copied into a consumer project.
+TOML patterns that can be copied into a consumer project.
 
 Validate it from the repository root:
 

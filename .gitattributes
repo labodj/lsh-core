@@ -1,1 +1,11 @@
 * text=auto eol=lf
+
+# Review the sources. CI checks the distributed copies.
+vendor/lsh-protocol/** linguist-vendored=true
+src/communication/frame_reader.hpp linguist-generated=true
+src/communication/msgpack_frame_receiver.hpp linguist-generated=true
+tools/lsh_static_config/protocol_manifest.py linguist-generated=true
+src/communication/constants/protocol.hpp linguist-generated=true
+src/communication/constants/transport.hpp linguist-generated=true
+src/communication/constants/static_payloads.hpp linguist-generated=true
+docs/lsh_devices.schema.json linguist-generated=true

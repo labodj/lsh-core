@@ -1,6 +1,6 @@
 #:schema ../../docs/lsh_devices.schema.json
 
-schema_version = 2
+schema_version = 3
 preset = "arduino-generic/json"
 
 [generator]

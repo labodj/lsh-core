@@ -57,8 +57,6 @@ enum class RequestResult : uint8_t
     -> bool;                                               // Returns true if the active click matches the given correlation ID.
 [[nodiscard]] auto thereAreActiveNetworkClicks() -> bool;  // Returns if there are active stored network clicks
 void eraseNetworkClick(uint8_t clickableIndex, constants::ClickType clickType);  // Erase a stored network click
-[[nodiscard]] auto isNetworkClickExpired(uint8_t clickableIndex, constants::ClickType clickType)
-    -> bool;  // Returns true if the pending network click has expired or is no longer active.
 [[nodiscard]] auto checkNetworkClickTimer(uint8_t clickableIndex, constants::ClickType clickType, bool failover)
     -> bool;  // Checks one pending network click and runs local fallback when it expires or failover is forced.
 [[nodiscard]] auto checkAllNetworkClicksTimers(bool failover)

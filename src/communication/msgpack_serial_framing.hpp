@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include "communication/constants/transport.hpp"
+#include "communication/msgpack_frame_receiver.hpp"
 
 namespace lsh::core::transport
 {
@@ -41,42 +42,10 @@ constexpr auto maxInboundPayloadSize(uint16_t packedStateBytes) noexcept -> uint
     return stateBytes > clickBytes ? stateBytes : clickBytes;
 }
 
-/**
- * @brief Outcome of feeding one raw serial byte into the MsgPack frame receiver.
- */
-enum class MsgPackFrameConsumeResult : uint8_t
-{
-    Incomplete,     //!< The byte has been consumed, but no full payload is ready yet.
-    FrameComplete,  //!< One complete deframed payload is ready in the destination buffer.
-    FrameDiscarded  //!< One corrupted or oversized frame has just been dropped at its closing delimiter.
-};
-
-/**
- * @brief Incremental receiver for the SLIP-like MsgPack framing used on the bridge serial link.
- */
-class MsgPackFrameReceiver
-{
-private:
-    char *const frameBuffer;            //!< Caller-owned destination storage for the deframed payload bytes.
-    const uint16_t frameCapacity;       //!< Maximum number of payload bytes accepted before the current frame is dropped.
-    uint16_t frameLengthBytes = 0U;     //!< Number of deframed payload bytes currently stored in `frameBuffer`.
-    uint32_t lastByteTimeMs = 0U;       //!< Real-time timestamp of the most recent byte that touched this receiver.
-    bool frameStarted = false;          //!< True after the opening END until reset or completion.
-    bool escapePending = false;         //!< True after an escape marker until the next byte resolves it.
-    bool discardUntilFrameEnd = false;  //!< True while draining a known-bad frame until the next delimiter.
-
-    [[nodiscard]] auto appendByte(uint8_t byte) -> bool;
-    void startDiscarding() noexcept;
-
-public:
-    MsgPackFrameReceiver(char *buffer, uint16_t capacity) noexcept;
-
-    void reset() noexcept;
-    void resetIfIdle(uint32_t nowMs, uint32_t idleTimeoutMs) noexcept;
-    [[nodiscard]] auto consumeByte(uint8_t byte, uint32_t nowMs) -> MsgPackFrameConsumeResult;
-    [[nodiscard]] auto frameData() const -> const uint8_t *;
-    [[nodiscard]] auto frameLength() const -> uint16_t;
-};
+using lsh::transport::MsgPackFrameConsumeResult;
+/// Bind the shared receiver to the escape bytes of this Core's wire protocol.
+using MsgPackFrameReceiver =
+    lsh::transport::MsgPackFrameReceiver<MSGPACK_FRAME_END, MSGPACK_FRAME_ESCAPE, MSGPACK_FRAME_ESCAPED_END, MSGPACK_FRAME_ESCAPED_ESCAPE>;
 
 }  // namespace lsh::core::transport
 

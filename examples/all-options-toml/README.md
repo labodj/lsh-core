@@ -1,7 +1,7 @@
 # lsh-core all-options TOML catalog
 
 This directory contains a generator-only TOML catalog. It is not a deployment template;
-it exists to show every currently accepted public schema v2 option in one place,
+it exists to show every currently accepted public configuration option in one place,
 including the semantic fields and the advanced escape hatches. The catalog also includes
 groups, scenes, interlocked actuators and one pulse actuator so the generated static
 wrappers exercise the advanced local-action paths.
