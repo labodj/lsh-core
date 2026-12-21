@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.host_cpp import run_cpp
-from tools import generate_lsh_static_config as gen
+from tools import lsh_static_config as gen
 from tools.lsh_static_config.action_bodies import render_majority_on, render_minority_on
 from tools.lsh_static_config.click_actions import (
     render_direct_super_long_clicks,

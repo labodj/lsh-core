@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tools import generate_lsh_static_config as gen
+from tools import lsh_static_config as gen
 
 ROOT = Path(__file__).parents[1]
 COOKBOOK = (ROOT / "docs/cookbook.md").read_text(encoding="utf-8")

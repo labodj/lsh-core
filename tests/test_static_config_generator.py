@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests.host_cpp import run_cpp
-from tools import generate_lsh_static_config as gen
+from tools import lsh_static_config as gen
 from tools.lsh_static_config.action_calls import (
     render_generated_actuator_action_helpers,
 )

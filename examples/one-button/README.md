@@ -16,3 +16,7 @@ library on the first build. Use Python 3.11+. The output is
 Check the board and pin labels against your installation before uploading. This project
 runs locally on a Controllino Maxi. The Bridge serial port remains available. No
 launcher, network services or custom C++ are needed.
+
+For extra compiler options, create `platformio.local.ini` beside `platformio.ini`. Use
+`[local]` and `flags = -Wconversion` to try additional warnings. The common flags and
+the configuration hook stay in place.

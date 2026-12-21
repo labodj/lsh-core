@@ -69,20 +69,23 @@ Run `platformio run -d examples/multi-device-project -e J1_release` from the che
 
 The example above is a complete project. To create one from scratch, download the setup
 tool from the [LSH Quick Start](https://github.com/labodj/labo-smart-home#quick-start).
-For this walkthrough, keep the default settings and skip the build when the wizard asks.
-The `setup` command below will build it.
+Keep the defaults for this walkthrough. On Windows use `py -3` in place of `python3`.
+You can compile now or return to the saved launcher later.
 
 ```bash
-python lsh-stack.pyz new my-lsh-core
+python3 lsh-stack.pyz new my-lsh-core
 cd my-lsh-core
-python lsh-stack.pyz setup
-python lsh-stack.pyz core list
+python3 lsh-stack.pyz
+python3 lsh-stack.pyz explain panel
 ```
 
-You can stop after the local test. The controller keeps a serial port ready for an
+Check the current button, input pin, action, relay and output pin. For the defaults,
+after a separate USB upload, a short press of `wall_button` on A0 should toggle `light`
+on R0. If you changed a hold action, check `explain` for the press or release timing.
+You can stop after this local test. The controller keeps a serial port ready for an
 optional [ESP32 Bridge](https://github.com/labodj/lsh-bridge), which connects it to the
 network. To expand the same project later, preview
-`python lsh-stack.pyz bridge add --dry-run`, run `python lsh-stack.pyz bridge add` and
+`python3 lsh-stack.pyz bridge add --dry-run`, run `python3 lsh-stack.pyz bridge add` and
 repeat `setup`.
 
 The new project uses the PlatformIO Registry. Edit its `lsh_devices.toml` to match your
@@ -222,7 +225,7 @@ describe newer work that has not been tagged yet.
 ## Building and Uploading
 
 From a starter created with `new my-lsh-core --core`, run `platformio run -e core_panel`
-to build. For another name, find the environment with `python lsh-stack.pyz core list`.
+to build. For another name, find the environment with `python3 lsh-stack.pyz core list`.
 When your wiring matches the profile and you have identified the target board, select
 its serial port for the upload:
 
@@ -263,5 +266,5 @@ platformio pkg publish --owner labodj --type library --no-interactive
 After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^6.0.0
+lib_deps = labodj/lsh-core @ ^7.0.0
 ```

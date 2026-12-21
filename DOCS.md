@@ -62,5 +62,14 @@ The detailed stack-level bring-up order lives in the
 
 - PlatformIO package release steps are in the
   [README](./README.md#platformio-registry-releases).
-- The vendored protocol subtree is refreshed with `tools/update_lsh_protocol.py`.
 - Python tooling configuration lives in [pyproject.toml](./pyproject.toml).
+
+Use the [protocol guide](https://github.com/labodj/lsh-protocol#consumer-integration) to
+import a new revision. Regenerate and check the Core files from the local copy at the
+repository root.
+
+```bash
+python3 tools/update_lsh_protocol.py --protocol-root vendor/lsh-protocol
+python3 tools/update_lsh_protocol.py --protocol-root vendor/lsh-protocol --check
+git status --short --untracked-files=all
+```

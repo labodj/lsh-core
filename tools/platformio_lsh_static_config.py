@@ -79,7 +79,7 @@ REPO_ROOT = TOOLS_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools import generate_lsh_static_config as lsh_static_config  # noqa: E402
+from tools import lsh_static_config  # noqa: E402
 
 
 def _get_option(name: str, default: str | None = None) -> str | None:
