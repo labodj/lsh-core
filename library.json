@@ -30,7 +30,7 @@
   "frameworks": "arduino",
   "platforms": "atmelavr",
   "dependencies": {
-    "etlcpp/Embedded Template Library": "20.49.0",
+    "etlcpp/Embedded Template Library": "20.50.1",
     "bblanchon/ArduinoJson": "^6.21.6"
   },
   "build": {
