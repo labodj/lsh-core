@@ -246,6 +246,13 @@ In a full-stack installation, use the device-specific instructions in
 From a checkout of this repository, use the example paths shown in
 [First Build](https://github.com/labodj/lsh-core#first-build).
 
+## Verify a download
+
+For an immutable [release](https://github.com/labodj/lsh-core/releases), follow **Verify
+the download** in its notes before using the file. The commands check each starter ZIP
+and the attached library archive against the tag, public commit and release workflow.
+Set `file` to the download you selected.
+
 ## PlatformIO Registry Releases
 
 Maintainers publish the library as a PlatformIO package only after the package smoke
@@ -253,15 +260,10 @@ test has passed. That test packs the current checkout, verifies that the TOML ge
 and schema are present, rejects local cache/build directories and builds a temporary
 consumer project from the packed archive. A manual **CI & Release** run performs the
 checks even on a tag. Only pushing a version tag starts publication in this workflow.
-The release ZIPs wait for the tagged library to be installable from the Registry.
-
-Manual release commands:
-
-```bash
-platformio pkg pack
-platformio account login
-platformio pkg publish --owner labodj --type library --no-interactive
-```
+Push the version commit to `main` first and wait for CI to pass. The tag job sends the
+tested archive to PlatformIO and compares all files from a fresh installation before
+publishing the ZIPs and library together. Retry the failed job with the original build
+artifacts if indexing takes longer than expected.
 
 After a Registry release, consumers can select compatible Registry releases:
 
