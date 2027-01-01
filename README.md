@@ -268,5 +268,5 @@ artifacts if indexing takes longer than expected.
 After a Registry release, consumers can select compatible Registry releases:
 
 ```ini
-lib_deps = labodj/lsh-core @ ^7.0.0
+lib_deps = labodj/lsh-core @ ^7.0.1
 ```
